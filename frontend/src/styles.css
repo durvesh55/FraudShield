@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/red-hat-display";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+/* ---- Design tokens: the only place raw colours are defined. ---- */
+:root {
+  color-scheme: dark;
+  --bg: #060b17;
+  --sidebar: #0a1122;
+  --surface: #101a2d;
+  --elevated: #1a273d;
+  --line: #223049;
+  --control: #5b6b84; /* 3:1 boundary for inputs */
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #22d3ee;
+  --accent-ink: #04121c;
+  --accent-text: #22d3ee;
+  --indigo: #818cf8;
+  --critical: #f05252;
+  --critical-text: #fb8585;
+  --high: #fb923c;
+  --high-text: #fdb274;
+  --warning: #f5b942;
+  --warning-text: #f5b942;
+  --success: #34d399;
+  --success-text: #34d399;
+  --danger-fill: #c93030;
+  --glass: rgb(20 31 51 / 0.86);
+  --glass-line: rgb(148 163 184 / 0.2);
+  --scrim: rgb(4 8 18 / 0.62);
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.5 3.6' fill='none' stroke='%230b1120' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --surface-top: #15213a;
+  --hero: linear-gradient(115deg, #15213a, #101a2d 60%);
+  --edge: rgb(190 220 255 / 0.09);
+  --bar: rgb(6 11 23 / 0.8);
+  --ambient-a: rgb(34 211 238 / 0.11);
+  --ambient-b: rgb(129 140 248 / 0.15);
+  --button-top: #67e8f9;
+  --scene-low: #6f8fc4;
+  --scene-plate: #1c3f6e;
+  --scene-rim: #b9d8f2;
+  --scene-bars: #22d3ee;
+  --scene-key: #4fdcf5;
+  --shadow-card: 0 18px 40px -28px rgb(0 0 0 / 0.9);
+  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 24px 60px -16px rgb(0 0 0 / 0.65);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f1f5fc;
+  --sidebar: #ffffff;
+  --surface: #ffffff;
+  --elevated: #f1f5f9;
+  --line: #dbe3ee;
+  --control: #7c8aa0;
+  --ink: #0f172a;
+  --muted: #475569;
+  --accent: #0a7c99;
+  --accent-ink: #ffffff;
+  --accent-text: #0b647d;
+  --indigo: #4f46e5;
+  --critical: #dc2626;
+  --critical-text: #b91c1c;
+  --high: #ea580c;
+  --high-text: #b03a06;
+  --warning: #d99a1e;
+  --warning-text: #8f4a07;
+  --success: #059669;
+  --success-text: #047857;
+  --danger-fill: #c62828;
+  --glass: rgb(255 255 255 / 0.86);
+  --glass-line: rgb(15 23 42 / 0.1);
+  --scrim: rgb(15 23 42 / 0.35);
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.5 3.6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --surface-top: #ffffff;
+  --hero: linear-gradient(115deg, #ffffff 18%, #dff4fb 52%, #e6e4fd 100%);
+  --edge: rgb(255 255 255 / 0.9);
+  --bar: rgb(238 242 249 / 0.85);
+  --ambient-a: rgb(34 190 230 / 0.22);
+  --ambient-b: rgb(120 110 250 / 0.2);
+  --button-top: #0b7f9d;
+  --scene-low: #5b86e0;
+  --scene-plate: #2f6fe0;
+  --scene-rim: #dbe9f6;
+  --scene-bars: #38d6f0;
+  --scene-key: #38bdf8;
+  --shadow-card: 0 16px 36px -26px rgb(30 50 90 / 0.45);
+  --shadow-md: 0 8px 24px -10px rgb(15 23 42 / 0.18);
+  --shadow-lg: 0 24px 60px -20px rgb(15 23 42 / 0.3);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Red Hat Display Variable", "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-indigo: var(--indigo);
+  --color-critical: var(--critical);
+  --color-critical-text: var(--critical-text);
+  --color-high: var(--high);
+  --color-high-text: var(--high-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-danger-fill: var(--danger-fill);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-tag: 6px;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-section: 1rem;
+  --text-section--line-height: 1.5rem;
+  --text-title: 1.875rem;
+  --text-title--line-height: 2.25rem;
+  --text-kpi: 2.25rem;
+  --text-kpi--line-height: 2.5rem;
+  --animate-pop: pop 150ms ease-out;
+  --animate-slide: slide 200ms ease-out;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  @keyframes pop { from { opacity: 0; transform: scale(0.98); } }
+  @keyframes slide { from { transform: translateX(-100%); } }
+  @keyframes pulse-dot { 50% { opacity: 0.35; } }
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--line); }
+  html { font-size: 16px; }
+  @media (prefers-reduced-motion: no-preference) { html:has(#takeover) { scroll-behavior: smooth; } }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.375rem;
+    font-feature-settings: "cv05", "ss03"; -webkit-font-smoothing: antialiased; min-width: 320px;
+  }
+  button, [role="button"], select { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  input:is([type="checkbox"], [type="radio"]) {
+    appearance: none; flex-shrink: 0; border: 1px solid var(--control); border-radius: 4px; background: var(--bg) center / 12px no-repeat; cursor: pointer;
+    &[type="radio"] { border-radius: 50%; }
+    &:checked { border-color: var(--accent); background-color: var(--accent); }
+    &[type="checkbox"]:checked { background-image: var(--check); }
+    &[type="radio"]:checked { background: var(--bg); border-width: 5px; }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  h1, h2, h3 { text-wrap: balance; }
+  h1, h2 { font-family: var(--font-display); }
+}
+@utility num { font-variant-numeric: tabular-nums; }
+/* Opaque card lit from above: a faint top-down gradient and a bright upper edge. */
+@utility panel {
+  background: linear-gradient(180deg, var(--surface-top), var(--surface) 9rem); border: 1px solid var(--line); border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--edge), var(--shadow-card);
+}
+@utility ambient {
+  background: radial-gradient(60rem 34rem at 12% -8%, var(--ambient-a), transparent 70%), radial-gradient(54rem 38rem at 96% 4%, var(--ambient-b), transparent 70%), var(--bg);
+}
+/* Leans towards the pointer; --rx, --ry, --gx and --gy are set by <Tilt>. */
+@utility tilt {
+  transform: perspective(50rem) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 220ms ease-out, border-color 150ms; transform-style: preserve-3d;
+  &::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 220ms;
+    background: radial-gradient(16rem circle at var(--gx, 50%) var(--gy, 0%), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+  }
+  &:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  &:hover::after { opacity: 1; }
+}
+/* Glass is reserved for floating layers: menus, notifications, palette, toasts. Cards stay opaque. */
+@utility glass {
+  background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(12px); box-shadow: var(--shadow-lg);
+}
+@utility field {
+  background: var(--bg); border: 1px solid var(--control); border-radius: var(--radius-control); color: var(--ink);
+  height: 2.5rem; padding-inline: 0.75rem; width: 100%; transition: border-color 150ms;
+  &:hover:not(:disabled) { border-color: var(--muted); }
+  &::placeholder { color: var(--muted); }
+  &:disabled { opacity: 0.6; }
+  &[aria-invalid="true"] { border-color: var(--critical); }
+}
+.recharts-surface:focus-visible, .recharts-wrapper :focus { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

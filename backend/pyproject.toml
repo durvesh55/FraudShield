@@ -1,0 +1,58 @@
+[project]
+name = "fraudshield-backend"
+version = "0.1.0"
+description = "FraudShield - financial fraud detection & security operations API"
+requires-python = ">=3.12,<3.14"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi==0.168.4",
+  "uvicorn[standard]==0.58.0",
+  "sqlalchemy[asyncio]==2.0.59",
+  "asyncpg==0.32.0",
+  "alembic==1.20.1",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "email-validator==2.4.0",
+  "argon2-cffi==25.1.0",
+  "pyjwt==2.15.1",
+  "redis==8.2.1",
+  "fakeredis==2.42.0",
+  "python-multipart==0.0.37",
+  "filetype==1.2.0",
+  "numpy==2.5.5",
+  "pandas==3.1.2",
+  "scikit-learn==1.10.0",
+  "joblib==1.6.0",
+  "reportlab==5.2.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "httpx==0.29.0",
+  "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:passlib.*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+ignore = ["S101", "S105", "S608", "B008", "S311", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+"scripts/*" = ["S105", "S106"]

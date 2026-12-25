@@ -1,0 +1,243 @@
+"""Sign-in, refresh-token rotation, organization switching and session management."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import timedelta
+
+from sqlalchemy import func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import ClientInfo, Principal
+from app.core import rate_limit
+from app.core.config import get_settings
+from app.core.errors import AppError, Forbidden, TooManyRequests, Unauthorized
+from app.core.logging import get_logger
+from app.core.permissions import permissions_for
+from app.core.redis import get_redis
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    needs_rehash,
+    new_csrf_token,
+    new_refresh_token,
+    sha256_hex,
+    verify_password,
+)
+from app.db.base import utcnow
+from app.models import RefreshToken, User, UserRole
+from app.schemas.identity import MembershipOut, MeOut, OrganizationOut, OrgSettings, SessionOut, TokenOut
+from app.services import audit
+
+log = get_logger("fraudshield.auth")
+# Two tabs may refresh with the same cookie at once. Inside this window the loser gets a plain 401
+# and retries with the new cookie; outside it, reuse is treated as token theft.
+ROTATION_GRACE = timedelta(seconds=10)
+_BAD_LOGIN = "Incorrect email or password"
+
+
+@dataclass(slots=True)
+class IssuedSession:
+    body: TokenOut
+    refresh_token: str
+    csrf_token: str
+
+
+async def bind_context(db: AsyncSession, *, org_id: uuid.UUID | None, user_id: uuid.UUID | None) -> None:
+    """Set RLS context for the current transaction and every later one on this session."""
+    db.info["org_id"], db.info["user_id"] = org_id, user_id
+    await db.execute(
+        text("SELECT set_config('app.current_org_id', :org, true), set_config('app.current_user_id', :usr, true)"),
+        {"org": str(org_id or ""), "usr": str(user_id or "")})
+
+
+async def _memberships(db: AsyncSession, user_id: uuid.UUID) -> list[UserRole]:
+    rows = await db.scalars(select(UserRole).where(UserRole.user_id == user_id, UserRole.is_active.is_(True))
+                            .order_by(UserRole.last_used_at.desc().nulls_last(), UserRole.created_at))
+    return list(rows)
+
+
+def organization_out(org) -> OrganizationOut:
+    return OrganizationOut(id=org.id, name=org.name, slug=org.slug, country=org.country,
+                           timezone=org.timezone, default_currency=org.default_currency,
+                           is_demo=org.is_demo, settings=OrgSettings(**org.settings))
+
+
+def me_out(current: UserRole, memberships: list[UserRole]) -> MeOut:
+    u = current.user
+    return MeOut(
+        id=u.id, email=u.email, full_name=u.full_name, last_login_at=u.last_login_at,
+        role=current.role.code, role_name=current.role.name,
+        permissions=sorted(permissions_for(current.role.code)),
+        organization=organization_out(current.organization),
+        memberships=[MembershipOut(organization_id=m.organization_id, organization_name=m.organization.name,
+                                   role=m.role.code, role_name=m.role.name)
+                     for m in sorted(memberships, key=lambda m: m.organization.name)])
+
+
+async def me(db: AsyncSession, who: Principal) -> MeOut:
+    return me_out(who.membership, await _memberships(db, who.user_id))
+
+
+async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
+                 family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None) -> IssuedSession:
+    refresh, csrf = new_refresh_token(), new_csrf_token()
+    row = RefreshToken(
+        id=uuid.uuid4(), user_id=membership.user_id, organization_id=membership.organization_id,
+        token_hash=sha256_hex(refresh), csrf_hash=sha256_hex(csrf), family_id=family_id or uuid.uuid4(),
+        # Rotation never extends the family: a session ends N days after sign-in.
+        expires_at=(replaces.expires_at if replaces else
+                    utcnow() + timedelta(days=get_settings().refresh_token_ttl_days)),
+        ip_address=client.ip, user_agent=client.user_agent)
+    db.add(row)
+    if replaces:
+        replaces.revoked_at, replaces.replaced_by_id = utcnow(), row.id
+    access, ttl = create_access_token(user_id=membership.user_id, org_id=membership.organization_id,
+                                      role=membership.role.code)
+    body = TokenOut(access_token=access, expires_in=ttl,
+                    user=me_out(membership, await _memberships(db, membership.user_id)))
+    return IssuedSession(body, refresh, csrf)
+
+
+async def login(db: AsyncSession, email: str, password: str, client: ClientInfo) -> IssuedSession:
+    s = get_settings()
+    await rate_limit.hit("login", client.ip or "unknown", s.login_rate_per_minute)
+    if wait := await rate_limit.is_locked(email):
+        raise TooManyRequests("Account temporarily locked after repeated failed sign-ins",
+                              code="account_locked", details={"retry_after": wait})
+
+    user = await db.scalar(select(User).where(User.email == email))
+    password_ok = verify_password(password, user.password_hash if user else None)
+    memberships: list[UserRole] = []
+    if user:
+        await bind_context(db, org_id=None, user_id=user.id)
+        memberships = await _memberships(db, user.id)
+
+    if not user or not password_ok or not user.is_active or not memberships:
+        locked = await rate_limit.register_failure(email, s.login_failures_before_lockout, s.lockout_minutes)
+        log.warning("login failed", extra={"fields": {"ip": client.ip, "locked": locked}})
+        if user and memberships:
+            org_id = memberships[0].organization_id
+            await bind_context(db, org_id=org_id, user_id=user.id)
+            await audit.record(db, org_id=org_id, action="auth.login_failed", actor_id=user.id,
+                               actor_email=user.email, client=client, details={"locked": locked})
+            await db.commit()
+        raise Unauthorized(_BAD_LOGIN, code="invalid_credentials")
+
+    await rate_limit.clear_failures(email)
+    membership = memberships[0]
+    await bind_context(db, org_id=membership.organization_id, user_id=user.id)
+    now = utcnow()
+    user.last_login_at = membership.last_used_at = now
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+    issued = await _issue(db, membership, client)
+    await audit.record(db, org_id=membership.organization_id, action="auth.login", actor_id=user.id,
+                       actor_email=user.email, client=client)
+    await db.commit()
+    return issued
+
+
+async def _load_refresh(db: AsyncSession, token: str | None, csrf: str | None) -> RefreshToken:
+    if not token:
+        raise Unauthorized("No active session", code="no_session")
+    row = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == sha256_hex(token))
+                          .with_for_update())
+    if row is None:
+        raise Unauthorized("Session is not valid", code="no_session")
+    if not csrf or sha256_hex(csrf) != row.csrf_hash:
+        raise Forbidden("Missing or invalid CSRF token", code="csrf_failed")
+    return row
+
+
+async def _revoke_family(db: AsyncSession, family_id: uuid.UUID) -> None:
+    await db.execute(update(RefreshToken).where(RefreshToken.family_id == family_id,
+                                                RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+
+
+async def rotate(db: AsyncSession, token: str | None, csrf: str | None, client: ClientInfo,
+                 switch_to: uuid.UUID | None = None) -> IssuedSession:
+    row = await _load_refresh(db, token, csrf)
+    now = utcnow()
+    await bind_context(db, org_id=row.organization_id, user_id=row.user_id)
+    if row.revoked_at is not None:
+        if row.replaced_by_id and now - row.revoked_at < ROTATION_GRACE:
+            raise Unauthorized("Session was refreshed elsewhere", code="refresh_superseded")
+        if row.replaced_by_id:
+            await _revoke_family(db, row.family_id)
+            await audit.record(db, org_id=row.organization_id, action="auth.refresh_reuse_detected",
+                               actor_id=row.user_id, client=client, details={"family_id": row.family_id})
+            await db.commit()
+            log.warning("refresh token reuse detected; session family revoked")
+        raise Unauthorized("Session is no longer valid", code="no_session")
+    if row.expires_at <= now:
+        raise Unauthorized("Session expired", code="no_session")
+
+    org_id = switch_to or row.organization_id
+    membership = next((m for m in await _memberships(db, row.user_id) if m.organization_id == org_id), None)
+    if membership is None or not membership.user.is_active:
+        if switch_to:
+            raise AppError("Organization not found", code="not_found", status_code=404)
+        raise Unauthorized("Account is not active in this organization", code="no_session")
+    if switch_to:
+        await bind_context(db, org_id=org_id, user_id=row.user_id)
+        membership.last_used_at = now
+        await audit.record(db, org_id=org_id, action="auth.switch_organization", actor_id=row.user_id,
+                           actor_email=membership.user.email, client=client)
+    issued = await _issue(db, membership, client, family_id=row.family_id, replaces=row)
+    await db.commit()
+    return issued
+
+
+async def logout(db: AsyncSession, token: str | None, csrf: str | None, who: Principal | None,
+                 client: ClientInfo) -> None:
+    if who:
+        await get_redis().set(f"deny:{who.jti}", "1", ex=max(1, who.token_exp - int(time.time())))
+    if not token:
+        return
+    row = await _load_refresh(db, token, csrf)
+    await bind_context(db, org_id=row.organization_id, user_id=row.user_id)
+    await _revoke_family(db, row.family_id)
+    email = await db.scalar(select(User.email).where(User.id == row.user_id))
+    await audit.record(db, org_id=row.organization_id, action="auth.logout", actor_id=row.user_id,
+                       actor_email=email, client=client)
+    await db.commit()
+
+
+async def change_password(db: AsyncSession, who: Principal, current: str, new: str) -> IssuedSession:
+    if not verify_password(current, who.user.password_hash):
+        raise AppError("Current password is incorrect", code="invalid_credentials")
+    if current == new:
+        raise AppError("Choose a password different from the current one", code="password_unchanged")
+    who.user.password_hash = hash_password(new)
+    who.user.password_changed_at = utcnow()
+    await db.execute(update(RefreshToken).where(RefreshToken.user_id == who.user_id,
+                                                RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    issued = await _issue(db, who.membership, who.client)
+    await audit.by(db, who, "auth.password_changed", "user", who.user_id)
+    await db.commit()
+    return issued
+
+
+async def sessions(db: AsyncSession, who: Principal, token: str | None) -> list[SessionOut]:
+    current = sha256_hex(token) if token else None
+    started = (select(RefreshToken.family_id, func.min(RefreshToken.created_at).label("t"))
+               .where(RefreshToken.user_id == who.user_id).group_by(RefreshToken.family_id).subquery())
+    rows = await db.execute(
+        select(RefreshToken, started.c.t).join(started, started.c.family_id == RefreshToken.family_id)
+        .where(RefreshToken.user_id == who.user_id, RefreshToken.revoked_at.is_(None),
+               RefreshToken.expires_at > utcnow()).order_by(RefreshToken.created_at.desc()))
+    return [SessionOut(id=r.family_id, ip_address=r.ip_address, user_agent=r.user_agent, signed_in_at=t,
+                       last_active_at=r.created_at, current=r.token_hash == current) for r, t in rows]
+
+
+async def revoke_session(db: AsyncSession, who: Principal, family_id: uuid.UUID) -> None:
+    owned = await db.scalar(select(RefreshToken.id).where(RefreshToken.family_id == family_id,
+                                                          RefreshToken.user_id == who.user_id).limit(1))
+    if owned is None:
+        raise AppError("Session not found", code="not_found", status_code=404)
+    await _revoke_family(db, family_id)
+    await audit.by(db, who, "auth.session_revoked", "session", family_id)
+    await db.commit()
