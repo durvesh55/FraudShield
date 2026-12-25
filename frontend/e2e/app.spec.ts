@@ -57,9 +57,9 @@ test("the home page is public, tells the takeover story and leads to sign-in", a
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Fraud starts with one odd login" })).toBeVisible();
   await page.getByRole("button", { name: /A fourth failure/ }).click();
-  await expect(page.getByText("36", { exact: true })).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^36$/ })).toBeVisible();
   await page.getByRole("button", { name: /leaves the account/ }).click();
-  await expect(page.getByText("85", { exact: true })).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^85$/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();

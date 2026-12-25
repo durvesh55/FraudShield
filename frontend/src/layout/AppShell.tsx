@@ -18,8 +18,8 @@ export function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden>
-        <path d="M16 3.5 27 8v8.200c0 6.500-4.500 11-11 13-6.500-2-11-6.500-11-13V8z" fill="color-mix(in srgb, var(--accent) 14%, transparent)" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
-        <path d="M11 18.500v-3M16 18.500v-8M21 18.500v-5" stroke="var(--accent)" strokeWidth="2.400" strokeLinecap="round" />
+        <path d="M4 3.5H28V9.500H10.500V15c0 4.300 2 7.300 5.500 9.300V29.500C8.500 26.700 4 21.800 4 15z" fill="currentColor" />
+        <path d="M14 13h14v2c0 1.600-.25 3.100-.75 4.500H14z" fill="var(--accent)" />
       </svg>
       {!compact && <span className="font-display text-[1.125rem] font-extrabold tracking-tight">FraudShield</span>}
     </span>
@@ -41,7 +41,7 @@ function NavList({ compact, onNavigate }: { compact?: boolean; onNavigate?: () =
                 const link = (
                   <NavLink to={to} onClick={onNavigate} aria-label={compact ? label : undefined}
                     className={({ isActive }) => cx("relative flex h-10 items-center gap-3 rounded-control border px-3 transition-colors", compact && "justify-center",
-                      isActive ? "border-accent/25 bg-linear-to-r from-accent/18 to-indigo/8 font-medium text-ink shadow-[inset_0_1px_0_var(--edge)] [&_svg]:text-accent-text" : "border-transparent text-muted hover:bg-elevated hover:text-ink")}>
+                      isActive ? "border-accent/25 bg-accent/10 font-medium text-ink shadow-[inset_0_1px_0_var(--edge)] [&_svg]:text-accent-text" : "border-transparent text-muted hover:bg-elevated hover:text-ink")}>
                     <Icon className="size-[1.125rem] shrink-0" aria-hidden />{!compact && label}
                   </NavLink>
                 );
