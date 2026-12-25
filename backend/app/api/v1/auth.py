@@ -15,6 +15,8 @@ from app.schemas.identity import (
     AuthOptionsOut,
     ChangePasswordIn,
     ForgotPasswordIn,
+    InvitationInfoOut,
+    InvitationTokenIn,
     LoginIn,
     MeOut,
     MfaChallengeOut,
@@ -31,7 +33,7 @@ from app.schemas.identity import (
     SwitchOrgIn,
     TokenOut,
 )
-from app.services import audit, recovery
+from app.services import audit, invitations, recovery
 from app.services import auth as svc
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -103,6 +105,19 @@ async def register_confirm(body: NewPasswordIn, response: Response, db: DbSessio
     recovery.require_registration()
     await _limit_links(client)
     return _set_cookies(response, await recovery.complete_registration(db, body.token, body.password, client))
+
+
+@router.post("/invitation", response_model=InvitationInfoOut)
+async def invitation(body: InvitationTokenIn, db: DbSession, client: Client):
+    """What the link offers. A POST, so the token stays out of server logs."""
+    await _limit_links(client)
+    return await invitations.describe(db, body.token)
+
+
+@router.post("/invitation/accept", response_model=TokenOut, status_code=201)
+async def accept_invitation(body: NewPasswordIn, response: Response, db: DbSession, client: Client):
+    await _limit_links(client)
+    return _set_cookies(response, await invitations.accept(db, body.token, body.password, client))
 
 
 @router.post("/mfa/setup", response_model=MfaSetupOut)

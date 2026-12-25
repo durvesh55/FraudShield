@@ -187,13 +187,10 @@ async def test_dashboard_numbers_match_the_data(sign_in, acme):
 
 async def test_user_administration(sign_in, acme, http):
     admin = await sign_in(acme, "org_admin")
-    new = {"email": "New@acme.example", "full_name": "New Person", "role": "viewer", "password": PASSWORD}
-    u = await admin.ok("POST", "/users", json=new)
-    assert (await admin("POST", "/users", json=new | {"email": "new@acme.example"})).status_code == 409
-    assert (await admin("POST", "/users", json=new | {"email": "b@acme.example", "password": "weak"})).status_code == 422
-    r = await http.post("/api/v1/auth/login", json={"email": "new@acme.example", "password": PASSWORD})
+    viewer = str(acme.users["viewer"])
+    r = await http.post("/api/v1/auth/login", json={"email": acme.email("viewer"), "password": PASSWORD})
     token = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    await admin.ok("PATCH", f"/users/{u['id']}", json={"is_active": False})
+    await admin.ok("PATCH", f"/users/{viewer}", json={"is_active": False})
     assert (await http.get("/api/v1/auth/me", headers=token)).status_code == 401  # effective immediately
     me = str(acme.users["org_admin"])
     assert (await admin("PATCH", f"/users/{me}", json={"role": "viewer"})).status_code == 409

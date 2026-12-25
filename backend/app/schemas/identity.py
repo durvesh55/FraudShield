@@ -191,12 +191,41 @@ class MemberOut(ApiModel):
 
 
 class MemberCreate(ApiInput):
+    """For operator commands only. In the web app people join through an emailed invitation."""
+
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=200)
     role: RoleCode
     password: str = Field(max_length=200)
 
     _check = field_validator("password")(_strong)
+
+
+class InvitationIn(ApiInput):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=200)
+    role: RoleCode
+
+
+class InvitationCancelIn(ApiInput):
+    email: EmailStr
+
+
+class InvitationOut(ApiModel):
+    email: str
+    full_name: str
+    role: str
+    expires_at: datetime
+
+
+class InvitationTokenIn(ApiInput):
+    token: str = Field(min_length=20, max_length=100)
+
+
+class InvitationInfoOut(ApiModel):
+    organization_name: str
+    role_name: str
+    email: str
 
 
 class MemberPatch(ApiInput):

@@ -2,9 +2,11 @@
 
     python scripts/manage.py create-org --name "Example Bank" --slug example --email head@example.com --full-name "A Name"
     python scripts/manage.py import-accounts --slug example --email head@example.com accounts.csv
+    python scripts/manage.py add-user --slug example --admin-email head@example.com --email new@example.com --full-name "A Name" --role viewer
     python scripts/manage.py reset-mfa --email someone@example.com
 
-create-org asks for the first admin's password (or reads FS_ADMIN_PASSWORD).
+create-org and add-user ask for the person's first password (or read FS_ADMIN_PASSWORD). add-user is for
+installations without email; elsewhere an admin sends an invitation under Users.
 import-accounts reads a CSV with the columns account_ref, holder_name, last4 and optionally account_type,
 branch_city and opened_at (YYYY-MM-DD). Accounts that already exist are left alone; any bad row stops the import.
 All connect as the schema owner (FS_DATABASE_ADMIN_URL). Row-level security binds the owner too, so the
@@ -32,9 +34,9 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.errors import AppError  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import TenantSyncSession  # noqa: E402
-from app.models import Organization, User  # noqa: E402
+from app.models import Organization, Role, User  # noqa: E402
 from app.schemas.identity import MemberCreate, OrganizationPatch  # noqa: E402
-from app.services import audit, organizations  # noqa: E402
+from app.services import audit, invitations, organizations  # noqa: E402
 from app.services.auth import active_memberships, bind_context, clear_mfa, end_all_sessions  # noqa: E402
 
 
@@ -76,13 +78,32 @@ def read_accounts(path: Path) -> list[dict]:
         raise SystemExit(exc.message) from None
 
 
-async def import_accounts(db: AsyncSession, *, slug: str, email: str, rows: list[dict]) -> tuple[int, int]:
+async def bind_org(db: AsyncSession, slug: str, email: str) -> uuid.UUID:
     user_id = await db.scalar(select(User.id).where(User.email == email))
     await bind_context(db, org_id=None, user_id=user_id)
     org_id = await db.scalar(select(Organization.id).where(Organization.slug == slug))
     if user_id is None or org_id is None:
         raise SystemExit("No organization with that slug and member email")
     await bind_context(db, org_id=org_id, user_id=None)
+    return org_id
+
+
+async def add_user(db: AsyncSession, *, slug: str, admin_email: str, email: str, full_name: str, role: str,
+                   password: str) -> None:
+    person = MemberCreate(email=email, full_name=full_name, role=role, password=password)
+    org_id = await bind_org(db, slug, admin_email)
+    if await db.scalar(select(User.id).where(User.email == person.email)):
+        raise SystemExit("That email address already has an account")
+    role_row = await db.scalar(select(Role).where(Role.code == person.role))
+    user = await invitations.add_member(db, org_id, role_row, email=person.email, full_name=person.full_name,
+                                        password_hash=hash_password(person.password))
+    await audit.record(db, org_id=org_id, action="user.created", actor_email="operator", target_type="user",
+                       target_id=user.id, details={"email": user.email, "role": person.role})
+    await db.commit()
+
+
+async def import_accounts(db: AsyncSession, *, slug: str, email: str, rows: list[dict]) -> tuple[int, int]:
+    org_id = await bind_org(db, slug, email)
     added, skipped = await organizations.add_accounts(db, org_id, rows)
     await audit.record(db, org_id=org_id, action="accounts.imported", actor_email="operator",
                        target_type="organization", target_id=org_id, details={"added": added})
@@ -102,6 +123,11 @@ async def run(args: argparse.Namespace) -> None:
                 await create_org(db, name=args.name, slug=args.slug, timezone=args.timezone, email=args.email,
                                  full_name=args.full_name, password=password)
                 print(f"Created {args.name}. {args.email} can sign in now.")
+            elif args.command == "add-user":
+                password = os.environ.get("FS_ADMIN_PASSWORD") or getpass.getpass("First password: ")
+                await add_user(db, slug=args.slug, admin_email=args.admin_email, email=args.email,
+                               full_name=args.full_name, role=args.role, password=password)
+                print(f"{args.email} can sign in now. Ask them to change the password.")
             elif args.command == "reset-mfa":
                 await reset_mfa(db, email=args.email)
                 print(f"Two-factor sign-in is off for {args.email}, and their sessions have ended.")
@@ -125,10 +151,14 @@ def main() -> None:
     org.add_argument("--timezone", default="Asia/Kolkata")
     accounts = sub.add_parser("import-accounts", help="register customer accounts from a CSV file")
     accounts.add_argument("file", type=Path)
+    person = sub.add_parser("add-user", help="add a person when the installation cannot send email")
+    person.add_argument("--full-name", required=True)
+    person.add_argument("--role", required=True)
+    person.add_argument("--admin-email", required=True, help="someone already in the organization")
     mfa = sub.add_parser("reset-mfa", help="turn off two-factor sign-in for someone who lost their phone and codes")
-    for p in (org, accounts):
+    for p in (org, accounts, person):
         p.add_argument("--slug", required=True, help="short name of the organization")
-    for p in (org, accounts, mfa):
+    for p in (org, accounts, person, mfa):
         p.add_argument("--email", required=True, help="the person's email address")
     asyncio.run(run(parser.parse_args()))
 

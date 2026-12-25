@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, PASSWORD, test } from "./helpers";
+import { expect, PASSWORD, signIn, test } from "./helpers";
 
 const NEW = "Fresh-Passw0rd-77";
 /** The newest email to an address, saved by the test server. */
@@ -127,4 +127,34 @@ test("two-factor sign-in: set up, sign in with a code, then with a recovery code
   await expect(page.getByText("9 of 10 recovery codes left.")).toBeVisible();
   await page.getByRole("button", { name: "New recovery codes" }).click();
   await expect(dialog.getByLabel("Authenticator or recovery code")).toBeVisible();
+});
+
+test("an admin invites a person, who chooses a password and joins; another invitation is cancelled", async ({ page }) => {
+  await signIn(page, "admin", "northwind");
+  await page.goto("/users");
+  const invite = async (name: string, email: string) => {
+    await page.getByRole("button", { name: "Invite user" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Full name").fill(name);
+    await dialog.getByLabel("Email").fill(email);
+    await dialog.getByRole("button", { name: "Send invitation" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await invite("Mistaken Person", "mistake@northwind.example");
+  await page.getByRole("button", { name: "Cancel invitation for Mistaken Person" }).click();
+  await expect(page.getByText("mistake@northwind.example", { exact: true })).toBeHidden();
+  await invite("Ravi Menon", "ravi@northwind.example");
+  await expect(page.getByText("ravi@northwind.example", { exact: true })).toBeVisible();
+  await accessible(page, "waiting to join");
+
+  const url = await link("ravi@northwind.example", "/invitation");
+  await page.context().clearCookies();
+  await page.goto("about:blank");
+  await page.goto(url);
+  await expect(page.getByText(/You are joining .* as SOC Analyst, with ravi@northwind.example/)).toBeVisible();
+  await accessible(page, "accept invitation");
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Repeat new password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Join" }).click();
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
 });

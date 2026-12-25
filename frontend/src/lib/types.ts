@@ -24,6 +24,7 @@ export interface Member {
   id: string; email: string; full_name: string; role: RoleCode; role_name: string; is_active: boolean;
   last_login_at: string | null; joined_at: string;
 }
+export interface Invitation { email: string; full_name: string; role: RoleCode; expires_at: string }
 export interface Role { code: RoleCode; name: string; description: string; permissions: string[] }
 
 export interface Factor { factor: string; label: string; weight: number; contribution: number }

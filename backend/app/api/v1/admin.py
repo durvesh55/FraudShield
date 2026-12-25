@@ -1,19 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import AwareDatetime
 from sqlalchemy import func, or_, select
 
 from app.api.deps import CurrentUser, DbSession, Paging, Principal, require
 from app.core.errors import AppError, Conflict, NotFound
 from app.core.permissions import P, permissions_for
-from app.core.security import hash_password
 from app.db.base import utcnow
-from app.models import Alert, AuditLog, BankAccount, Incident, Role, User, UserRole
+from app.models import Alert, AuditLog, BankAccount, Incident, Role, UserRole
 from app.repositories import events as ev
 from app.repositories.listing import like, page_out, paginate
 from app.schemas.cases import AuditRow, ChainOut
@@ -21,7 +21,9 @@ from app.schemas.common import PageOut
 from app.schemas.identity import (
     AccountsImportIn,
     AccountsImportOut,
-    MemberCreate,
+    InvitationCancelIn,
+    InvitationIn,
+    InvitationOut,
     MemberOut,
     MemberPatch,
     MembershipOut,
@@ -30,7 +32,7 @@ from app.schemas.identity import (
     RoleOut,
 )
 from app.services import alerts as alert_svc
-from app.services import audit
+from app.services import audit, invitations
 from app.services import auth as auth_svc
 from app.services import organizations as org_svc
 
@@ -71,22 +73,21 @@ async def _role(db: DbSession, code: str) -> Role:
     return role
 
 
-@users.post("", response_model=MemberOut, status_code=201)
-async def create_user(body: MemberCreate, db: DbSession, who: ManageUsers):
-    """Creates a new identity. An email that already has an account is refused: attaching an existing
-    person to another organization needs their consent and is an operator action."""
-    if await db.scalar(select(User.id).where(User.email == body.email)):
-        raise Conflict("This email address cannot be added", code="email_unavailable")
-    user = User(id=uuid.uuid4(), email=body.email, full_name=body.full_name,
-                password_hash=hash_password(body.password))
-    db.add(user)
-    await db.flush()
-    m = UserRole(user=user, organization_id=who.org_id, role=await _role(db, body.role), is_active=True)
-    db.add(m)
-    await db.flush()
-    await audit.by(db, who, "user.created", "user", user.id, email=user.email, role=body.role)
-    await db.commit()
-    return _member(m)
+@users.get("/invitations", response_model=list[InvitationOut])
+async def list_invitations(who: ManageUsers):
+    return await invitations.pending(who.org_id)
+
+
+@users.post("/invitations", response_model=InvitationOut, status_code=202)
+async def invite_user(body: InvitationIn, db: DbSession, who: ManageUsers, later: BackgroundTasks):
+    entry = await invitations.invite(db, who, email=body.email, full_name=body.full_name, role=body.role)
+    later.add_task(invitations.deliver, who.org_id, who.user_id, who.user.email, body.email)
+    return entry
+
+
+@users.post("/invitations/cancel", status_code=204)
+async def cancel_invitation(body: InvitationCancelIn, db: DbSession, who: ManageUsers):
+    await invitations.cancel(db, who, body.email)
 
 
 @users.patch("/{user_id}", response_model=MemberOut)
@@ -141,7 +142,8 @@ async def update_org(body: OrganizationPatch, db: DbSession,
 @organizations.post("/accounts/import", response_model=AccountsImportOut)
 async def import_accounts(body: AccountsImportIn, db: DbSession,
                           who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
-    added, present = await org_svc.add_accounts(db, who.org_id, org_svc.parse_accounts(body.csv))
+    rows = await asyncio.to_thread(org_svc.parse_accounts, body.csv)
+    added, present = await org_svc.add_accounts(db, who.org_id, rows)
     await audit.by(db, who, "accounts.imported", "organization", who.org_id, added=added)
     await db.commit()
     return AccountsImportOut(added=added, already_present=present)
