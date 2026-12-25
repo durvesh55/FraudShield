@@ -1,0 +1,34 @@
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Local dev tooling (portable PostgreSQL etc.)
+.devtools/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Runtime data (evidence, models, reports must never be committed)
+data/
+backend/data/
+ml/datasets/*.csv
+ml/models/*.joblib
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
