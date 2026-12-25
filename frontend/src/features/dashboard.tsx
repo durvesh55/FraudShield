@@ -28,23 +28,23 @@ function Kpi({ name, value, delta, badWhenUp, note, to, icon: Mark, series, colo
   );
 }
 
-/** The state of the organization at a glance: every monitored transaction as a coin around the shield, with the same numbers in words. */
+/** The state of the organization at a glance: every monitored transaction as a coin around the logo, with the same numbers in words. */
 function Overview({ d, currency, range }: { d: Data; currency: string; range: string }) {
   const [focus, setFocus] = useState<Level | null>(null);
   const counts = useMemo(() => Object.fromEntries(d.risk_distribution.map((x) => [x.level, x.count])) as Record<Level, number>, [d.risk_distribution]);
   return (
-    <section aria-labelledby="overview" style={{ background: "var(--hero)" }} className="panel relative col-span-2 grid overflow-hidden lg:col-span-12 lg:min-h-[25rem] lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
+    <section aria-labelledby="overview" style={{ background: "var(--band)" }} className="panel relative text-white col-span-2 grid overflow-hidden lg:col-span-12 lg:min-h-[25rem] lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
       <RiskOrbit counts={counts} focus={focus} className="h-64 lg:absolute! lg:inset-y-0 lg:right-70 lg:left-[31%] xl:right-76 lg:h-auto" />
       <div className="pointer-events-none relative flex flex-col items-start p-6 pt-0 lg:p-8 [&_a]:pointer-events-auto">
         <h2 id="overview" className="max-w-[13ch] font-display text-[2rem] leading-[1.08] font-extrabold tracking-tight xl:text-[2.5rem]">
           {d.open_alerts ? `${count(d.open_alerts)} ${d.open_alerts === 1 ? "alert is" : "alerts are"} waiting for review` : "No alerts are waiting"}
         </h2>
-        <p className="mt-4 max-w-[30ch] text-muted">{count(d.kpis.transactions)} transactions worth <span className="num font-semibold text-ink">{moneyShort(d.kpis.value, currency)}</span> monitored in this period.</p>
+        <p className="mt-4 max-w-[30ch] text-[#d5e4f7]">{count(d.kpis.transactions)} transactions worth <span className="num font-semibold text-white">{moneyShort(d.kpis.value, currency)}</span> monitored in this period.</p>
         <div className="mt-6 flex flex-wrap gap-2 lg:mt-auto lg:pt-6">
-          <Button asChild variant="primary"><Link to="/alerts"><BellRing className="size-4" aria-hidden />Review alerts</Link></Button>
+          <Button asChild variant="onBand"><Link to="/alerts"><BellRing className="size-4" aria-hidden />Review alerts</Link></Button>
         </div>
       </div>
-      <div className="relative flex flex-col justify-center border-t border-line p-5 lg:m-4 lg:ml-0 lg:rounded-control lg:border lg:bg-surface/75 lg:p-4">
+      <div className="relative flex flex-col justify-center bg-surface p-5 text-ink lg:m-4 lg:ml-0 lg:rounded-control lg:p-4">
         <h3 className="mb-2 px-3 text-meta text-muted">Transactions by risk</h3>
         <ul>
           {[...d.risk_distribution].reverse().map((x) => (
@@ -54,7 +54,7 @@ function Overview({ d, currency, range }: { d: Data; currency: string; range: st
             </Link></li>
           ))}
         </ul>
-        <p className="mt-3 px-3 text-caption text-muted">{d.kpis.transactions > MAX_COINS ? "Coins show the share of transactions at each level." : "Each coin is one transaction."} Riskier ones orbit closer to the shield.</p>
+        <p className="mt-3 px-3 text-caption text-muted">{d.kpis.transactions > MAX_COINS ? "Coins show the share of transactions at each level." : "Each coin is one transaction."} Riskier ones orbit closer to the centre.</p>
       </div>
     </section>
   );

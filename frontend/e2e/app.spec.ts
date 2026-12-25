@@ -60,6 +60,8 @@ test("the home page is public, tells the takeover story and leads to sign-in", a
   await expect(page.getByRole("paragraph").filter({ hasText: /^36$/ })).toBeVisible();
   await page.getByRole("button", { name: /leaves the account/ }).click();
   await expect(page.getByRole("paragraph").filter({ hasText: /^85$/ })).toBeVisible();
+  await page.getByRole("button", { name: "Alter the second entry" }).click();
+  await expect(page.getByText("The chain breaks from that entry on.")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();

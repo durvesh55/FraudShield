@@ -22,7 +22,7 @@ test("simulated ₹8 lakh takeover: alert, investigation, evidence, resolution, 
   await expect(page.getByText("FS-003").first()).toBeVisible();
 
   await page.getByLabel("Assigned to").selectOption({ label: "Riya Kapoor (you)" });
-  await expect(page.getByText("Assignment updated")).toBeVisible();
+  await expect(page.getByText("Assignment updated", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start investigation" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("₹8 lakh takeover rehearsal");

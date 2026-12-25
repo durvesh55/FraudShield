@@ -209,7 +209,7 @@ export function AppShell() {
   return (
     <div className="ambient flex min-h-dvh bg-fixed!">
       <a href="#main" className="sr-only z-50 rounded-control bg-accent px-4 py-2 font-medium text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to content</a>
-      <aside className={cx("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-200 lg:flex", compact ? "w-[4.5rem]" : "w-60")}>
+      <aside className={cx("rail sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-200 lg:flex", compact ? "w-[4.5rem]" : "w-60")}>
         <div className={cx("flex h-16 items-center", compact ? "justify-center" : "px-5")}><Link to="/dashboard" aria-label="FraudShield home"><Logo compact={compact} /></Link></div>
         <NavList compact={compact} />
         <div className={cx("border-t border-line p-3", compact && "flex justify-center")}>
@@ -222,7 +222,7 @@ export function AppShell() {
       <RDialog.Root open={drawer} onOpenChange={setDrawer}>
         <RDialog.Portal>
           <RDialog.Overlay className="fixed inset-0 z-40 bg-[var(--scrim)] lg:hidden" />
-          <RDialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] animate-slide flex-col border-r border-line bg-sidebar lg:hidden">
+          <RDialog.Content aria-describedby={undefined} className="rail fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] animate-slide flex-col border-r border-line bg-sidebar lg:hidden">
             <RDialog.Title className="sr-only">Navigation</RDialog.Title>
             <div className="flex h-16 items-center justify-between px-5"><Logo /><RDialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close navigation"><X className="size-4" /></Button></RDialog.Close></div>
             <NavList onNavigate={() => setDrawer(false)} />
