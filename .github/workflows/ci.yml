@@ -79,7 +79,7 @@ jobs:
         with: { persist-credentials: false }
       - name: Start the whole stack with random secrets
         run: |
-          for name in POSTGRES_PASSWORD FS_OWNER_PASSWORD FS_APP_PASSWORD FS_REDIS_PASSWORD FS_JWT_SECRET; do
+          for name in POSTGRES_PASSWORD FS_OWNER_PASSWORD FS_APP_PASSWORD FS_REDIS_PASSWORD FS_JWT_SECRET FS_ENCRYPTION_KEY; do
             echo "$name=$(openssl rand -hex 32)" >> .env
           done
           docker compose up --build --wait --wait-timeout 300

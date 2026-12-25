@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,12 +45,14 @@ def main() -> None:
         if not url.rsplit("/", 1)[-1].endswith("_test"):
             raise SystemExit("Refusing to run: the test database name must end in _test")
     port = sys.argv[1] if len(sys.argv) > 1 else "8011"
+    data = Path(tempfile.gettempdir()) / "fraudshield-e2e"  # frontend/e2e reads saved emails from here
+    shutil.rmtree(data, ignore_errors=True)
     os.environ.update({
         "FS_ENV": "test", "FS_DATABASE_URL": env.test_database_url,
         "FS_DATABASE_ADMIN_URL": env.test_database_admin_url, "FS_REDIS_URL": "memory://",
         "FS_JWT_SECRET": "e2e-secret-e2e-secret-e2e-secret-0123", "FS_COOKIE_SECURE": "false",
         "FS_LOGIN_RATE_PER_MINUTE": "1000", "FS_SEED_DEMO_PASSWORD": PASSWORD,
-        "FS_DATA_DIR": tempfile.mkdtemp(prefix="fraudshield-e2e-"),
+        "FS_DATA_DIR": str(data), "FS_PUBLIC_URL": "http://127.0.0.1:4174",
     })
     sys.path.insert(0, str(ROOT))
     os.chdir(ROOT)

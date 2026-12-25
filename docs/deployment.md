@@ -30,17 +30,19 @@ This sets up FraudShield on one Linux server with Docker Compose. For a developm
    cp .env.example .env && chmod 600 .env
    ```
 
-2. Fill in `POSTGRES_PASSWORD`, `FS_OWNER_PASSWORD`, `FS_APP_PASSWORD`, `FS_REDIS_PASSWORD` and `FS_JWT_SECRET`. Generate each one separately with `openssl rand -hex 32`.
+2. Fill in `POSTGRES_PASSWORD`, `FS_OWNER_PASSWORD`, `FS_APP_PASSWORD`, `FS_REDIS_PASSWORD`, `FS_JWT_SECRET` and `FS_ENCRYPTION_KEY`. Generate each one separately with `openssl rand -hex 32`.
 
 3. Set `FS_SITE_ADDRESS` to your DNS name, for example `fraud.example.com`. Leave `FS_SEED_DEMO_PASSWORD` empty.
 
-4. Start it:
+4. Fill in the `FS_SMTP_…` settings and `FS_MAIL_FROM` for your email server. Without them, people cannot reset a forgotten password and registration stays closed.
+
+5. Start it:
 
    ```bash
    docker compose up --build -d --wait
    ```
 
-5. Check it. This should report the database and Redis as healthy:
+6. Check it. This should report the database and Redis as healthy:
 
    ```bash
    curl https://fraud.example.com/api/v1/health/ready
@@ -50,6 +52,8 @@ The database passwords take effect only when the database volume is first create
 
 ## Create your organization
 
+An operator creates organizations with the command below. To let people register their own at `/register` instead, set `FS_ALLOW_REGISTRATION=true`. Anyone with an email address can then create one. They see only their own data, but nothing checks that they work for the bank they name.
+
 ```bash
 docker compose run --rm admin python scripts/manage.py create-org \
   --name "Example Bank" --slug example --timezone Asia/Kolkata \
@@ -58,7 +62,7 @@ docker compose run --rm admin python scripts/manage.py create-org \
 
 The command asks for the first admin's password. That person can then add everyone else under Users.
 
-FraudShield rejects events for accounts it does not know, so import the accounts next. The CSV needs the columns `account_ref`, `holder_name` and `last4`, and may include `account_type`, `branch_city` and `opened_at` (YYYY-MM-DD).
+FraudShield rejects events for accounts it does not know, so import the accounts next. An admin can do this on the Organization page, or an operator from the server. The CSV needs the columns `account_ref`, `holder_name` and `last4`, and may include `account_type`, `branch_city` and `opened_at` (YYYY-MM-DD).
 
 ```bash
 docker compose run --rm -v "$PWD/accounts.csv:/tmp/accounts.csv:ro" admin \
@@ -69,7 +73,7 @@ Existing accounts are left alone. One bad row stops the whole import.
 
 ## Send events
 
-There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
+There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. Leave two-factor sign-in off for it. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
 
 | Endpoint | Sends |
 |---|---|
@@ -118,6 +122,8 @@ Database changes are applied before the new API starts. There is a short interru
 - **Health:** monitor `/api/v1/health/ready`. It fails if the database, its schema version or Redis is not right.
 - **Logs:** `docker compose logs api` prints one JSON object per line. Each response carries an `X-Request-ID` that also appears in the log. Send logs to a system that alerts on them.
 - **Audit log:** save the latest hash from the integrity check outside the server regularly. That is the only way to notice that the newest entries were removed.
+- **Lost phone:** a person can sign in with a recovery code. If those are lost too, confirm who they are, then run `docker compose run --rm admin python scripts/manage.py reset-mfa --email person@example.com`.
+- **Encryption key:** never change `FS_ENCRYPTION_KEY`. Two-factor codes stop working for everyone if you do.
 - **Signing secret:** changing `FS_JWT_SECRET` ends every current access token. Browsers renew theirs on their own.
 - **Security updates:** rebuild monthly with `docker compose build --pull`.
 
@@ -135,6 +141,8 @@ Database changes are applied before the new API starts. There is a short interru
 | Compose says `set FS_… in .env` | That value is empty. Fill it in |
 | `migrate` fails with a password error | The volume was created with different passwords. Restore the old ones or use `ALTER ROLE` |
 | `api` stops at once, mentioning `FS_JWT_SECRET` | The secret is shorter than 32 characters |
+| `api` stops at once, mentioning `FS_ENCRYPTION_KEY` | It is empty, shorter than 32 characters, or the same as `FS_JWT_SECRET` |
+| Reset emails do not arrive | Look for `email could not be sent` in `docker compose logs api`, and check the `FS_SMTP_…` settings |
 | No certificate | The DNS name does not reach this server, or port 80 is closed. See `docker compose logs web` |
 | Signing in works but does not last | The site was opened over plain HTTP. Use HTTPS |
 | Events are rejected as unknown accounts | Import the accounts first |

@@ -33,6 +33,19 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = 10
     refresh_token_ttl_days: int = 7
 
+    # Encrypts two-factor secrets. Separate from the signing secret, which can then be rotated freely.
+    encryption_key: str | None = None
+
+    # Address people use, for links in emails. Never taken from a request, whose Host header can be forged.
+    public_url: str = "http://127.0.0.1:5173"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    mail_from: str = "FraudShield <no-reply@localhost>"
+    allow_registration: bool = True
+
     cookie_secure: bool = True
     cors_origins: list[str] = Field(default_factory=list)
 
@@ -61,11 +74,25 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.env == "production"
 
+    @property
+    def mail_available(self) -> bool:
+        return bool(self.smtp_host) or not self.is_production  # elsewhere messages go to a local folder
+
+    @property
+    def registration_available(self) -> bool:
+        return self.allow_registration and self.mail_available
+
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:
         if self.env == "production":
             if self.jwt_secret in _INSECURE_SECRETS or len(self.jwt_secret) < 32:
                 raise ValueError("FS_JWT_SECRET must be set to a strong value (>=32 chars) in production")
+            if len(self.encryption_key or "") < 32 or self.encryption_key == self.jwt_secret:
+                raise ValueError("FS_ENCRYPTION_KEY must be set (>=32 chars) and differ from FS_JWT_SECRET")
+            if self.smtp_host and self.smtp_security == "none":
+                raise ValueError("FS_SMTP_SECURITY must be starttls or tls in production")
+            if self.smtp_host and not self.public_url.startswith("https://"):
+                raise ValueError("FS_PUBLIC_URL must be the https address people use")
             if self.redis_url.startswith("memory://"):
                 raise ValueError("In-memory Redis is not allowed in production")
             if not self.cookie_secure:

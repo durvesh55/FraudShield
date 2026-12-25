@@ -18,9 +18,78 @@ def _strong(value: str) -> str:
     return value
 
 
+def _timezone(value: str) -> str:
+    if value not in available_timezones():
+        raise ValueError("Unknown IANA timezone")
+    return value
+
+
 class LoginIn(ApiInput):
     email: EmailStr
     password: str = Field(min_length=1, max_length=200)
+
+
+class MfaLoginIn(ApiInput):
+    challenge: str = Field(min_length=20, max_length=100)
+    code: str = Field(min_length=6, max_length=40)
+
+
+class ForgotPasswordIn(ApiInput):
+    email: EmailStr
+
+
+class NewPasswordIn(ApiInput):
+    """Used by both emailed links: the token from the link and the password the person chose."""
+
+    token: str = Field(min_length=20, max_length=100)
+    password: str = Field(max_length=200)
+
+    _check = field_validator("password")(_strong)
+
+
+class RegisterIn(ApiInput):
+    organization_name: str = Field(min_length=2, max_length=200)
+    full_name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    timezone: str = "Asia/Kolkata"
+
+    _tz = field_validator("timezone")(lambda value: _timezone(value))
+
+
+class PasswordIn(ApiInput):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class MfaCodeIn(ApiInput):
+    code: str = Field(min_length=6, max_length=40)
+
+
+class MfaChangeIn(PasswordIn, MfaCodeIn):
+    pass
+
+
+class MfaSetupOut(ApiModel):
+    secret: str
+    uri: str
+
+
+class RecoveryCodesOut(ApiModel):
+    recovery_codes: list[str]
+
+
+class AuthOptionsOut(ApiModel):
+    password_reset: bool
+    registration: bool
+    mail_to_folder: bool  # development only: messages are saved on the server, not sent
+
+
+class AccountsImportIn(ApiInput):
+    csv: str = Field(min_length=1, max_length=1_500_000)
+
+
+class AccountsImportOut(ApiModel):
+    added: int
+    already_present: int
 
 
 class SwitchOrgIn(ApiInput):
@@ -63,9 +132,7 @@ class OrganizationPatch(ApiInput):
     @field_validator("timezone")
     @classmethod
     def _tz(cls, value: str | None) -> str | None:
-        if value is not None and value not in available_timezones():
-            raise ValueError("Unknown IANA timezone")
-        return value
+        return None if value is None else _timezone(value)
 
 
 class MembershipOut(ApiModel):
@@ -85,6 +152,8 @@ class MeOut(ApiModel):
     permissions: list[str]
     organization: OrganizationOut
     memberships: list[MembershipOut]
+    mfa_enabled: bool = False
+    recovery_codes_left: int = 0
 
 
 class TokenOut(ApiModel):
@@ -92,6 +161,13 @@ class TokenOut(ApiModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: MeOut
+
+
+class MfaChallengeOut(ApiModel):
+    """The password was right; a code is needed before a session is issued."""
+
+    mfa_required: Literal[True] = True
+    challenge: str
 
 
 class SessionOut(ApiModel):

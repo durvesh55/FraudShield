@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-_SCRUB = re.compile(r"(?i)(password|token|secret|authorization|otp)(\"?\s*[:=]\s*\"?)([^\",\s]+)")
+_SCRUB = re.compile(r"(?i)(password|token|secret|authorization|otp|challenge)(\"?\s*[:=]\s*\"?)([^\",\s]+)")
 
 
 class JsonFormatter(logging.Formatter):

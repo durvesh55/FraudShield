@@ -52,12 +52,17 @@ const page = (load: () => Promise<{ default: ComponentType }>, permission?: stri
 const lazyOnce = (load: () => Promise<{ default: ComponentType }>) => lazy(load);
 const alerts = () => import("@/features/alerts"), incidents = () => import("@/features/incidents"), txns = () => import("@/features/transactions"), admin = () => import("@/features/admin");
 
+const access = (name: "ForgotPassword" | "ResetPassword" | "Register" | "ConfirmRegistration") => { const Page = lazy(() => import("@/features/access").then((m) => ({ default: m[name] }))); return <Suspense fallback={<Splash />}><Page /></Suspense>; };
 const Home = lazy(() => import("@/features/home"));
 
 const router = createBrowserRouter([{
   element: <Root />, errorElement: <Crash />, children: [
     { path: "/", element: <Suspense fallback={<Splash />}><Home /></Suspense> },
     { path: "/login", element: <LoginRoute /> },
+    { path: "/forgot-password", element: access("ForgotPassword") },
+    { path: "/reset-password", element: access("ResetPassword") },
+    { path: "/register", element: access("Register") },
+    { path: "/register/confirm", element: access("ConfirmRegistration") },
     { element: <Protected />, children: [
       { errorElement: <Crash />, children: [
         { path: "/dashboard", element: page(() => import("@/features/dashboard"), "dashboard:read") },

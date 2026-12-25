@@ -7,17 +7,6 @@ export const wrap = "mx-auto w-full max-w-[78rem] px-5 sm:px-8";
 export const h2 = "max-w-[24ch] font-display text-[clamp(1.875rem,3.4vw,2.75rem)] leading-[1.1] font-bold tracking-[-0.025em]";
 export const lead = "mt-4 max-w-[60ch] text-[1.0625rem] leading-relaxed text-muted";
 
-/** Transaction streams crossing the band; a few pulses travel along them. */
-export function Streams({ className }: { className?: string }) {
-  const lines = Array.from({ length: 13 }, (_, i) => `M-40 ${40 + i * 46} C 300 ${10 + i * 40}, 520 ${330 + (i - 6) * 9}, 760 ${300 + (i - 6) * 12} S 1220 ${60 + i * 44}, 1500 ${20 + i * 50}`);
-  return (
-    <svg aria-hidden viewBox="0 0 1440 620" preserveAspectRatio="none" className={cx("absolute inset-0 size-full", className)} fill="none">
-      {lines.map((d, i) => <path key={i} d={d} stroke="#fff" strokeOpacity={0.2} vectorEffect="non-scaling-stroke" />)}
-      {[1, 4, 7, 10].map((i, n) => <path key={i} d={lines[i]} pathLength={100} className="pulse-line" stroke="#ffe14d" strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ animationDelay: `${n * -2.3}s` }} />)}
-    </svg>
-  );
-}
-
 const last = TAKEOVER[TAKEOVER.length - 1]!;
 /** The product, with two details lifted off its surface. The cards repeat what the picture and the story below already say. */
 export function HeroStage() {
@@ -47,12 +36,12 @@ const FACTS = [["10", "detection rules, each with thresholds you set"], ["7", "w
 export function Facts() {
   return (
     <dl className="grid gap-x-10 gap-y-8 text-white sm:grid-cols-2 lg:grid-cols-4">
-      {FACTS.map(([n, text]) => <div key={text} className="flex flex-col border-l-2 border-lemon pl-5"><dt className="order-2 mt-1.5 max-w-[24ch] text-white">{text}</dt><dd className="num font-display text-[2.75rem] leading-none font-bold tracking-tight">{n}</dd></div>)}
+      {FACTS.map(([n, text]) => <div key={text} className="flex flex-col border-l-2 border-aqua pl-5"><dt className="order-2 mt-1.5 max-w-[24ch] text-white">{text}</dt><dd className="num font-display text-[2.75rem] leading-none font-bold tracking-tight">{n}</dd></div>)}
     </dl>
   );
 }
 
-const TINTS = ["bg-tint-sky", "bg-tint-lilac", "bg-tint-lemon", "bg-tint-coral", "bg-tint-mint"];
+const TINTS = ["bg-tint-sky", "bg-tint-lilac", "bg-tint-mint", "bg-tint-coral", "bg-tint-sky"];
 const STAGES = [
   { icon: Inbox, title: "Events arrive", text: "Payments, sign-ins, code checks and new payees come in over one API." },
   { icon: ListChecks, title: "Rules check them", text: "Each event is compared with that customer's own history." },
@@ -132,11 +121,11 @@ export function Features() {
         <div aria-hidden className="mx-auto h-5 w-px bg-control" />
         <p className="flex items-center justify-between gap-3 rounded-lg border border-critical/50 bg-surface px-3.5 py-2.5 font-semibold">One critical alert<SeverityBadge level="CRITICAL" /></p>
       </Tile>
-      <Tile className="bg-tint-lemon lg:col-span-2" title="Rehearse the attack" text="Play any of these through the live detection pipeline. Everything it creates is marked as simulated.">
+      <Tile className="bg-tint-mint lg:col-span-2" title="Rehearse the attack" text="Play any of these through the live detection pipeline. Everything it creates is marked as simulated.">
         <ul className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <li key={s} className="rounded-md bg-surface px-2.5 py-1 text-meta">{s}</li>)}</ul>
       </Tile>
       <Tile className="bg-tint-lilac lg:col-span-3" title="An audit log that shows tampering" text="Each entry is sealed with the one before it. Try changing history."><ChainDemo /></Tile>
-      <Tile className="bg-tint-mint lg:col-span-3" title="Evidence and reports that hold up" text="Files are fingerprinted on upload and checked again before every download. A finished case exports with its scores, notes and timeline.">
+      <Tile className="bg-tint-sky lg:col-span-3" title="Evidence and reports that hold up" text="Files are fingerprinted on upload and checked again before every download. A finished case exports with its scores, notes and timeline.">
         <ul className="space-y-2">
           {([[FileCheck2, "bank-statement.pdf", "SHA-256 matches"], [FileCheck2, "login-history.csv", "SHA-256 matches"], [FileText, "Investigation report", "PDF or CSV"]] as const).map(([Icon, name, note]) => (
             <li key={name} className="flex items-center gap-3 rounded-lg bg-surface px-3.5 py-3"><Icon className="size-5 shrink-0 text-accent-text" aria-hidden /><span className="flex-1 font-medium">{name}</span><span className="text-meta text-muted">{note}</span></li>
@@ -164,7 +153,7 @@ export function AccessTable() {
         <thead><tr className="border-b border-white/15"><th scope="col" className="px-5 py-4 font-semibold">What people can do</th>{ROLES.map((r) => <th key={r} scope="col" className="px-3 py-4 text-center font-semibold">{r}</th>)}</tr></thead>
         <tbody>{ACCESS.map(([what, who]) => (
           <tr key={what} className="border-b border-white/10 last:border-b-0"><th scope="row" className="px-5 py-3.5 font-normal">{what}</th>
-            {who.map((yes, i) => <td key={i} className="px-3 py-3.5 text-center">{yes ? <Check className="inline size-4.5 text-lemon" aria-hidden /> : <Minus className="inline size-4 text-[#a9bbff]" aria-hidden />}<span className="sr-only">{yes ? "Yes" : "No"}</span></td>)}</tr>
+            {who.map((yes, i) => <td key={i} className="px-3 py-3.5 text-center">{yes ? <Check className="inline size-4.5 text-aqua" aria-hidden /> : <Minus className="inline size-4 text-[#a9bbff]" aria-hidden />}<span className="sr-only">{yes ? "Yes" : "No"}</span></td>)}</tr>
         ))}</tbody>
       </table>
     </div>

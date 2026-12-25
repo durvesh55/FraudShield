@@ -99,7 +99,7 @@ export default function Simulator() {
               <Field label="Seed" hint="The same seed gives the same events">{(p) => <Input {...p} type="number" min={0} max={2147483647} required disabled={isRunning} value={seed} onChange={(e) => setSeed(e.target.value)} />}</Field>
               <div className="flex justify-end sm:col-span-2">{isRunning ? <Button variant="danger" loading={stop.isPending} onClick={() => stop.mutate(undefined)}><Square className="size-3.5 fill-current" aria-hidden />Stop simulation</Button> : <Button type="submit" variant="primary" disabled={!people.length || !s} loading={start.isPending}><Play className="size-4 fill-current" aria-hidden />Start simulation</Button>}</div>
             </form>
-            {accounts.data && !people.length && <p className="mt-3 text-meta text-muted">This organization has no synthetic accounts to simulate.</p>}
+            {accounts.data && !people.length && <p className="mt-3 text-meta text-muted">This organization has no synthetic accounts to simulate. An admin can add sample accounts on the Organization page.</p>}
           </Card>
           <Card title="Live events" description={run ? `${scenarios.data?.find((x) => x.code === run.scenario)?.name ?? run.scenario} on ${run.params.holder_name}, seed ${run.seed}` : "Events appear here as they are scored"} flush
             actions={run && <span className="flex items-center gap-2 text-meta">{run.status === "running" && <span className="size-2 animate-pulse-dot rounded-full bg-accent" aria-hidden />}<StatusPill status={run.status} /><span className="num text-muted" role="status">{run.events_generated} of {run.events_total}</span></span>}>

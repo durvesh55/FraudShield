@@ -182,7 +182,9 @@ async def test_permission_matrix(sign_in, acme, role):
 
 async def test_every_route_needs_a_token(anon):
     """Walks the real route table, so a new endpoint without a guard fails this test."""
-    public = {"/auth/login", "/auth/refresh", "/auth/logout", "/auth/switch-org", "/health/live", "/health/ready"}
+    public = {"/auth/login", "/auth/refresh", "/auth/logout", "/auth/switch-org", "/health/live", "/health/ready",
+              "/auth/options", "/auth/login/code", "/auth/forgot-password", "/auth/reset-password", "/auth/register",
+              "/auth/register/confirm"}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         short = path.removeprefix(get_settings().api_prefix)

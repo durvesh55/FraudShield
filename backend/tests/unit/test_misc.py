@@ -74,9 +74,12 @@ def test_weak_passwords(bad):
 
 
 @pytest.mark.parametrize("override", [{"jwt_secret": "change-me"}, {"redis_url": "memory://"},
-                                      {"cookie_secure": False}])
+                                      {"cookie_secure": False}, {"encryption_key": None},
+                                      {"encryption_key": "x" * 40}, {"smtp_host": "m", "smtp_security": "none"},
+                                      {"smtp_host": "m", "public_url": "http://f.example"}])
 def test_production_refuses_insecure_configuration(override):
-    good = {"env": "production", "jwt_secret": "x" * 40, "redis_url": "redis://r:6379/0", "cookie_secure": True}
+    good = {"env": "production", "jwt_secret": "x" * 40, "redis_url": "redis://r:6379/0", "cookie_secure": True,
+            "encryption_key": "y" * 40, "public_url": "https://f.example"}
     Settings(_env_file=None, **good)
     with pytest.raises(ValueError):
         Settings(_env_file=None, **(good | override))

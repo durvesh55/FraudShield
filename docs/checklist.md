@@ -21,7 +21,9 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 2. When the user adds a git remote and asks for a push, watch the first CI run.
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`.
 
-Not built, and worth offering: multi-factor sign-in, API keys for systems that send events, malware scanning of evidence.
+Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Local emails land in `backend/data/outbox`.
+
+Not built, and worth offering: letting an organization require two-factor sign-in, email invitations for new users, passkeys, API keys for systems that send events, malware scanning of evidence.
 
 Work is committed locally on `main`. Nothing has been pushed.
 
@@ -29,20 +31,21 @@ Work is committed locally on `main`. Nothing has been pushed.
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 219 passed, 2026-12-25 |
+| Backend `pytest` | 242 passed, 2026-12-25 |
 | Backend `ruff` | Clean, 2026-12-25 |
 | Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
-| Browser tests | 15 passed, 2026-12-25, with the vibrant palette |
+| Browser tests | 18 passed, 2026-12-25 |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
+| Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |
 | Docker images, Compose, GitHub Actions | Never run |
 
 ## Interface design
 
 - Tokens are in `frontend/src/styles.css`. Display type is Red Hat Display; body type is Inter.
-- The user rejected a hero of floating coins, then a plain page as "very basic", then asked for vibrant, refreshing colours. The home page is a full enterprise landing page in blocks of colour: mint hero, cobalt band, tinted feature tiles, lemon close. Red, orange and amber are reserved for risk.
+- The user rejected a hero of floating coins, then a plain page as "very basic", then asked for vibrant, refreshing colours. The home page is a full enterprise landing page in blocks of colour: mint hero, tinted feature tiles, and the blue `--band` with flowing lines (`Streams`), which the user singled out as the part they like. They disliked yellow, so amber appears only for Medium risk. Red, orange and amber are reserved for risk.
 - The 3D coin scene in `frontend/src/scene/` remains on Command Center and the simulator, where each coin is a real monitored transaction. Riskier ones sit closer to the centre.
-- The sidebar is cobalt in the light theme (`.rail`). On cobalt or mint use the `onBand` button variant, and on lemon `deep`; colour overrides through `className` lose to the base style.
+- The sidebar is cobalt in the light theme (`.rail`). On cobalt or mint use the `onBand` button variant; colour overrides through `className` lose to the base style.
 - The scene is decorative and hidden from screen readers, so its numbers must always be written beside it. It loads separately, pauses off screen, stays still for reduced motion, and drops to a still picture on slow graphics.
 - The home page is `frontend/src/features/home.tsx` and `home-sections.tsx`, at `/`. Its takeover story, access table and the two `public/home-*.webp` screenshots come from the seeded demo data; keep them truthful if scoring changes, and retake the screenshots if the app's colours change.
 - Light is the default theme (the user asked for it on 2026-12-25). Dark is one click away in the header.

@@ -107,6 +107,22 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 - **Test result:** `pip-audit` reports nothing else. `npm audit` reports 0 vulnerabilities.
 - **Status:** Pending
 
+## Added after the review
+
+Password reset, two-factor sign-in and organization registration were added later on 2026-12-25. Tests are in `backend/tests/security/test_account_access.py`.
+
+| Risk | Control |
+|---|---|
+| Learning who has an account | The same answer for every address; the work happens after the response |
+| Stealing or reusing a link | Random 256-bit token, single use, 30 minutes for resets and 24 hours for registration. Only its hash is stored. It travels after the `#`, which browsers do not send to servers |
+| Poisoned links | Addresses in emails come from configuration, never from the request |
+| Flooding a mailbox | Three messages an hour per address, and a limit per network address |
+| Registering someone else's address | Nothing is created, and no password is chosen, until the emailed link is opened |
+| A reset used to skip the second factor | Two-factor sign-in stays on. All sessions end, and the owner is told by email |
+| Guessing or replaying a code | Five attempts, then a 15-minute lock across all sign-in attempts. Each code works once |
+| A stolen session changing two-factor settings | The password is required to turn it on; the password and a code to turn it off |
+| A leaked database | The shared secret is encrypted with a key kept outside the database and tied to the user. Recovery codes are stored as hashes |
+
 ## All 30 audit categories
 
 "Checked" means the control was found in the code and, where a test is named, exercised by it.
@@ -121,7 +137,7 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 | 6 | Fake payment | Not applicable | FraudShield records payments and never executes them |
 | 7 | Coupon and reward abuse | Not applicable | No such feature |
 | 8 | Privilege escalation | Checked | The role is re-read from the database on each request; `test_role_in_the_token_is_not_trusted` |
-| 9 | Authentication and OTP bypass | Fixed F-04, F-06 | FraudShield has no OTP sign-in. It stores OTP outcomes, never codes |
+| 9 | Authentication and OTP bypass | Fixed F-04, F-06 | Two-factor codes are never stored, and customers' OTP codes have no field to go in |
 | 10 | Prompt injection | Not applicable | No language model is used |
 | 11 | Cross-site scripting | Checked | React escapes output; there is no raw HTML; the content security policy allows scripts from the site itself only, and all 14 app pages ran under it without violations |
 | 12 | Malicious file upload | Fixed F-01; otherwise checked | Type allow-list matched to content, random storage names, private folder. No malware scan |
@@ -146,7 +162,11 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 
 ## Known limits
 
-- There is no multi-factor sign-in and no single sign-on.
+- Two-factor sign-in is optional. An organization cannot yet require it, and there is no single sign-on.
+- Authenticator codes can be phished by a fake site that passes them on at once. Passkeys would prevent this.
+- Someone who knows a password can lock its owner out of the second step for 15 minutes.
+- With registration open, nobody verifies that a person belongs to the organization they name.
+- Whoever controls a person's mailbox can reset their password, unless two-factor sign-in is on.
 - There are no machine credentials. A system that sends events signs in as a user, so give it an account of its own.
 - Anyone who knows an email address can lock that account for 15 minutes with five wrong passwords.
 - An organization admin adding a user learns whether an email address already has an account.
@@ -166,7 +186,7 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 | Resource ownership is validated | Done |
 | No confidential API keys are exposed | Done |
 | Prices and payments are verified server-side | Not applicable |
-| Authentication and OTP systems are secured | Done; no multi-factor sign-in |
+| Authentication and OTP systems are secured | Done; two-factor sign-in is optional |
 | User inputs are validated on the backend | Done |
 | Database queries are protected against injection | Done |
 | File uploads are securely handled | Done; no malware scan |
@@ -176,7 +196,7 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 | AI tools have restricted permissions | Not applicable |
 | Dependencies are scanned for vulnerabilities | Done; D-01 open |
 | Production configurations are hardened | Written; not run in containers |
-| Security regression tests have passed | Done: all 219 backend tests passed on 2026-12-25 |
+| Security regression tests have passed | Done: all 242 backend tests passed on 2026-12-25 |
 
 Before going live, also: commission an independent test, run the container stack once in staging, rehearse a restore from backup, and send logs to a system that alerts on them.
 

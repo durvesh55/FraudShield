@@ -11,7 +11,6 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 const VARIANTS = {
   primary: "bg-linear-to-b from-[var(--button-top)] to-accent text-accent-ink shadow-[0_1px_2px_rgb(15_23_42/0.2)] hover:brightness-110 active:translate-y-px",
   onBand: "bg-white text-deep hover:bg-on-band active:translate-y-px", // on the cobalt band, the same in both themes
-  deep: "bg-deep text-white hover:bg-cobalt active:translate-y-px", // on lemon, the same in both themes
   secondary: "border border-line bg-elevated text-ink shadow-[inset_0_1px_0_var(--edge)] hover:border-control active:translate-y-px",
   ghost: "text-muted hover:bg-elevated hover:text-ink",
   danger: "bg-danger-fill text-white hover:brightness-110",
