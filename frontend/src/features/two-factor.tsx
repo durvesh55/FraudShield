@@ -7,6 +7,7 @@ import { useAction } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
 import { Dialog, DialogActions, useToast } from "@/ui/overlays";
 import { Badge, Button, Card, Field, Input } from "@/ui/primitives";
+import { AccessLayout } from "./access-layout";
 
 type Codes = { recovery_codes: string[] };
 type Step = "setup" | "disable" | "codes" | null;
@@ -72,6 +73,7 @@ export function TwoFactorCard() {
   const { me, setMe } = useAuth();
   const [step, setStep] = useState<Step>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
+  const required = me.organization.settings.require_mfa;
   const refresh = () => { void api.get<Me>("/auth/me").then(setMe); };
   const show = (c: string[]) => { setStep(null); setCodes(c); };
   const disable = useAction((v: { password: string; code: string }) => api.post("/auth/mfa/disable", v), { success: "Two-factor sign-in is off", onSuccess: () => { setStep(null); refresh(); } });
@@ -80,7 +82,7 @@ export function TwoFactorCard() {
     <Card title="Two-factor sign-in" description="A code from your phone, as well as your password" actions={<Badge tone={me.mfa_enabled ? "success" : "neutral"}>{me.mfa_enabled ? "On" : "Off"}</Badge>}>
       {me.mfa_enabled ? <>
         <p className={me.recovery_codes_left < 3 ? "text-warning-text" : "text-muted"}>{me.recovery_codes_left} of 10 recovery codes left. {me.recovery_codes_left < 3 ? "Create new ones before you run out." : "Use one if you lose your phone."}</p>
-        <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => setStep("disable")}>Turn off</Button><Button onClick={() => setStep("codes")}>New recovery codes</Button></div>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">{required ? <p className="mr-auto self-center text-meta text-muted">Required by {me.organization.name}</p> : <Button onClick={() => setStep("disable")}>Turn off</Button>}<Button onClick={() => setStep("codes")}>New recovery codes</Button></div>
       </> : <>
         <p className="text-muted">Someone who learns your password still cannot sign in without your phone.</p>
         <div className="mt-4 flex justify-end"><Button variant="primary" onClick={() => setStep("setup")}><ShieldCheck className="size-4" aria-hidden />Turn on</Button></div>
@@ -90,5 +92,21 @@ export function TwoFactorCard() {
       {step === "codes" && <Confirm title="Create new recovery codes" description="The codes you have now stop working." action="Create codes" loading={replace.isPending} onClose={() => setStep(null)} onSubmit={replace.mutate} />}
       {codes && <Dialog open onOpenChange={(o) => { if (!o) { setCodes(null); refresh(); } }} title="Save your recovery codes" description="They let you in if you lose your phone. This is the only time they are shown."><SaveCodes codes={codes} onDone={() => { setCodes(null); refresh(); }} /></Dialog>}
     </Card>
+  );
+}
+
+/** Replaces the whole app until the person has set it up; the server refuses everything else meanwhile. */
+export function TwoFactorRequired() {
+  const { me, logout, switchOrg } = useAuth();
+  const leave = useAction(logout);
+  const go = useAction(switchOrg);
+  return (
+    <AccessLayout title="Set up two-factor sign-in" intro={<>{me.organization.name} requires it for everyone. It takes about a minute, and then you can carry on.</>}>
+      <div className="mt-6"><TwoFactorCard /></div>
+      <div className="mt-6 flex flex-wrap gap-2">
+        {me.memberships.filter((m) => m.organization_id !== me.organization.id).map((m) => <Button key={m.organization_id} disabled={go.isPending} onClick={() => go.mutate(m.organization_id)}>Switch to {m.organization_name}</Button>)}
+        <Button variant="ghost" loading={leave.isPending} onClick={() => leave.mutate(undefined)}>Sign out</Button>
+      </div>
+    </AccessLayout>
   );
 }

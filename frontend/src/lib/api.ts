@@ -11,9 +11,12 @@ const BASE = "/api/v1";
 // The access token lives in memory only. The refresh token is an HttpOnly cookie this code cannot read.
 let accessToken: string | null = null;
 let onSignedOut: () => void = () => {};
+let onRulesChanged: () => void = () => {};
 
 export const setAccessToken = (t: string | null) => { accessToken = t; };
 export const setSignedOutHandler = (fn: () => void) => { onSignedOut = fn; };
+/** Called when the organization starts to require two-factor sign-in while someone is working. */
+export const setRulesChangedHandler = (fn: () => void) => { onRulesChanged = fn; };
 export const csrfToken = () => document.cookie.match(/(?:^|; )fs_csrf=([^;]+)/)?.[1] ?? "";
 export const hasSession = () => csrfToken() !== "";
 
@@ -92,7 +95,11 @@ export async function request(path: string, o: Options = {}): Promise<Response> 
     }
     r = await send(path, o);
   }
-  if (!r.ok) throw await toError(r);
+  if (!r.ok) {
+    const e = await toError(r);
+    if (e.code === "mfa_setup_required") onRulesChanged();
+    throw e;
+  }
   return r;
 }
 

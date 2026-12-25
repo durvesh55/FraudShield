@@ -45,7 +45,7 @@ flowchart LR
 | Threat | Control | What remains |
 |---|---|---|
 | **Pretending to be someone** | | |
-| Password guessing | Argon2id, lockout after 5 attempts, limit per address, optional two-factor sign-in | People who leave two-factor off |
+| Password guessing | Argon2id, lockout after 5 attempts, limit per address, optional two-factor sign-in | People who leave two-factor off, unless their organization requires it |
 | Taking over an account through password reset | Single-use emailed link; two-factor stays on; owner notified | A mailbox thief, where two-factor is off |
 | Posing as a bank when registering | Registration is closed by default in production | No check of the name when it is open |
 | Claiming or probing someone else's address by adding them as a user | Accounts exist only after the invited person opens an emailed link; the admin sees the same answer either way | Whoever controls the mailbox can accept |

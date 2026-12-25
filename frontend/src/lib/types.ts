@@ -9,7 +9,7 @@ export interface PageOf<T> { items: T[]; total: number; page: number; page_size:
 export interface UserRef { id: string; full_name: string; email: string }
 export interface Organization {
   id: string; name: string; slug: string; country: string; timezone: string; default_currency: string; is_demo: boolean;
-  settings: { alert_threshold: number; audit_reads: boolean };
+  settings: { alert_threshold: number; audit_reads: boolean; require_mfa: boolean };
 }
 export interface Membership { organization_id: string; organization_name: string; role: RoleCode; role_name: string }
 export interface Me {
@@ -21,7 +21,7 @@ export interface Session {
   id: string; ip_address: string | null; user_agent: string | null; signed_in_at: string; last_active_at: string; current: boolean;
 }
 export interface Member {
-  id: string; email: string; full_name: string; role: RoleCode; role_name: string; is_active: boolean;
+  id: string; email: string; full_name: string; role: RoleCode; role_name: string; is_active: boolean; mfa_enabled: boolean;
   last_login_at: string | null; joined_at: string;
 }
 export interface Invitation { email: string; full_name: string; role: RoleCode; expires_at: string }

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, hasSession, refreshSession, setAccessToken, setSignedOutHandler } from "@/lib/api";
+import { ApiError, api, hasSession, refreshSession, setAccessToken, setRulesChangedHandler, setSignedOutHandler } from "@/lib/api";
 import { setTimezone } from "@/lib/format";
 import type { Me, TokenResponse } from "@/lib/types";
 
@@ -37,13 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSignedOutHandler(() => signedOut(true));
+    setRulesChangedHandler(() => { void api.get<Me>("/auth/me").then(setMe, () => {}); });
     boot();
     // The session cookie is shared by all tabs, so signing out or switching organization must reach them too.
     const c = new BroadcastChannel("fs-auth");
     c.onmessage = () => window.location.reload();
     channel.current = c;
     return () => c.close();
-  }, [boot, signedOut]);
+  }, [boot, signedOut, setMe]);
 
   const value = useMemo<Auth>(() => {
     const me = state.status === "in" ? state.me : (undefined as unknown as Me);

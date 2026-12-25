@@ -79,7 +79,7 @@ Existing accounts are left alone. One bad row stops the whole import.
 
 ## Send events
 
-There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. Leave two-factor sign-in off for it. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
+There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. Leave two-factor sign-in off for it, and do not turn on "Require two-factor sign-in" for that organization: the system would be refused. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
 
 | Endpoint | Sends |
 |---|---|

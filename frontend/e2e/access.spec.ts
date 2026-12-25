@@ -32,7 +32,7 @@ async function enter(page: Page, email: string, password: string) {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
-test.use({ allowConsole: [/status of 40[019]/] });
+test.use({ allowConsole: [/status of 40[0139]/] });
 
 test("a new organization registers, adds sample accounts and can run the simulator", async ({ page }) => {
   await page.goto("/");
@@ -157,4 +157,57 @@ test("an admin invites a person, who chooses a password and joins; another invit
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+});
+
+test("an organization requires two-factor sign-in, and a new member must set it up first", async ({ page }) => {
+  const choose = async (url: string, button: string) => {
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+    await page.getByLabel("Repeat new password").fill(PASSWORD);
+    await page.getByRole("button", { name: button }).click();
+  };
+  const setUp = async () => {
+    await page.getByRole("button", { name: "Turn on" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Your password").fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await dialog.getByLabel("Code from the app").fill(code((await page.getByTestId("mfa-secret").textContent())!));
+    await dialog.getByRole("button", { name: "Turn on" }).click();
+    await dialog.getByRole("button", { name: "I have saved them" }).click();
+  };
+  await page.goto("/register");
+  await page.getByLabel("Organization name").fill("Quayside Test Bank");
+  await page.getByLabel("Your name").fill("Meera Shah");
+  await page.getByLabel("Work email").fill("meera@quayside.example");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await choose(await link("meera@quayside.example", "/register/confirm"), "Create organization");
+
+  const rule = page.getByRole("switch", { name: "Require two-factor sign-in" });
+  await expect(rule).toBeDisabled(); // the admin has to have it first
+  await page.getByRole("link", { name: "Settings", exact: true }).last().click();
+  await setUp();
+  await expect(page.getByText("10 of 10 recovery codes left.")).toBeVisible();
+  await page.goto("/organizations");
+  await rule.click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Settings saved", { exact: true })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("Required by Quayside Test Bank")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn off" })).toHaveCount(0);
+
+  await page.goto("/users");
+  await page.getByRole("button", { name: "Invite user" }).click();
+  await page.getByRole("dialog").getByLabel("Full name").fill("Second Person");
+  await page.getByRole("dialog").getByLabel("Email").fill("second@quayside.example");
+  await page.getByRole("button", { name: "Send invitation" }).click();
+  const url = await link("second@quayside.example", "/invitation");
+  await page.context().clearCookies();
+  await choose(url, "Join");
+  await expect(page.getByRole("heading", { name: "Set up two-factor sign-in" })).toBeVisible();
+  await accessible(page, "two-factor required");
+  await page.goto("/alerts");
+  await expect(page.getByRole("heading", { name: "Set up two-factor sign-in" })).toBeVisible();
+  await setUp();
+  await expect(page.getByRole("heading", { name: "Alerts", level: 1 })).toBeVisible();
 });

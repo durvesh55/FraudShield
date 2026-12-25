@@ -27,6 +27,7 @@ function Protected() {
   if (state.status === "loading") return <Splash />;
   if (state.status === "error") return <div className="mx-auto max-w-lg pt-[20dvh]"><ErrorState error={state.error} onRetry={retry} /></div>;
   if (state.status === "out") return <Navigate to="/login" replace state={{ from: pathname + search }} />;
+  if (state.me.organization.settings.require_mfa && !state.me.mfa_enabled) return <Suspense fallback={<Splash />}><TwoFactorRequired /></Suspense>;
   // Remount per organization so no component keeps state from another tenant.
   return <AppShell key={state.me.organization.id} />;
 }
@@ -54,6 +55,8 @@ const alerts = () => import("@/features/alerts"), incidents = () => import("@/fe
 
 const access = (name: "ForgotPassword" | "ResetPassword" | "Register" | "ConfirmRegistration" | "AcceptInvitation") => { const Page = lazy(() => import("@/features/access").then((m) => ({ default: m[name] }))); return <Suspense fallback={<Splash />}><Page /></Suspense>; };
 const Home = lazy(() => import("@/features/home"));
+
+const TwoFactorRequired = lazy(() => import("@/features/two-factor").then((m) => ({ default: m.TwoFactorRequired })));
 
 const router = createBrowserRouter([{
   element: <Root />, errorElement: <Crash />, children: [

@@ -256,6 +256,8 @@ async def _confirm_both(db: AsyncSession, who: Principal, password: str, code: s
 
 
 async def mfa_disable(db: AsyncSession, who: Principal, password: str, code: str) -> None:
+    if any(m.organization.settings.get("require_mfa") for m in await active_memberships(db, who.user_id)):
+        raise Conflict("Your organization requires two-factor sign-in", code="mfa_required_by_org")
     clear_mfa(await _confirm_both(db, who, password, code))
     await audit.by(db, who, "auth.mfa_disabled", "user", who.user_id)
     await db.commit()

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Cookie, Header, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
-from app.api.deps import Client, CurrentUser, DbSession, get_principal
+from app.api.deps import Client, CurrentUser, DbSession, SessionUser, get_session_principal
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import Unauthorized
@@ -121,12 +121,12 @@ async def accept_invitation(body: NewPasswordIn, response: Response, db: DbSessi
 
 
 @router.post("/mfa/setup", response_model=MfaSetupOut)
-async def mfa_setup(body: PasswordIn, db: DbSession, who: CurrentUser):
+async def mfa_setup(body: PasswordIn, db: DbSession, who: SessionUser):
     return await svc.mfa_setup(db, who, body.password)
 
 
 @router.post("/mfa/enable", response_model=RecoveryCodesOut)
-async def mfa_enable(body: MfaCodeIn, db: DbSession, who: CurrentUser, later: BackgroundTasks):
+async def mfa_enable(body: MfaCodeIn, db: DbSession, who: SessionUser, later: BackgroundTasks):
     codes = await svc.mfa_enable(db, who, body.code)
     later.add_task(recovery.notify, who.user.email, "Two-factor sign-in was turned on")
     return RecoveryCodesOut(recovery_codes=codes)
@@ -161,7 +161,7 @@ async def logout(response: Response, db: DbSession, client: Client, token: Refre
     who = None
     if authorization and authorization.lower().startswith("bearer "):
         try:
-            who = await get_principal(db, client, HTTPAuthorizationCredentials(
+            who = await get_session_principal(db, client, HTTPAuthorizationCredentials(
                 scheme="Bearer", credentials=authorization[7:]))
         except Unauthorized:
             who = None  # an expired access token must not prevent signing out
@@ -171,7 +171,7 @@ async def logout(response: Response, db: DbSession, client: Client, token: Refre
 
 
 @router.get("/me", response_model=MeOut)
-async def me(db: DbSession, who: CurrentUser):
+async def me(db: DbSession, who: SessionUser):
     return await svc.me(db, who)
 
 

@@ -63,11 +63,13 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 Client = Annotated[ClientInfo, Depends(client_info)]
 
 
-async def get_principal(
+async def get_session_principal(
     db: DbSession, client: Client,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Principal:
     """Verify the access token, then bind the DB session to the organization it was issued for.
+
+    Does not apply the organization's two-factor rule. Only the routes needed to satisfy it use this directly.
 
     The membership row is re-read on every request, so removing a user or changing a role takes
     effect immediately rather than when the token expires.
@@ -96,6 +98,16 @@ async def get_principal(
     return Principal(user=membership.user, organization=membership.organization, role=role,
                      membership=membership, jti=claims["jti"], token_exp=claims["exp"], client=client,
                      permissions=permissions_for(role))
+
+
+SessionUser = Annotated[Principal, Depends(get_session_principal)]
+
+
+async def get_principal(principal: SessionUser) -> Principal:
+    if principal.organization.settings.get("require_mfa") and principal.user.mfa_enabled_at is None:
+        raise Forbidden("Your organization requires two-factor sign-in. Turn it on to continue",
+                        code="mfa_setup_required")
+    return principal
 
 
 CurrentUser = Annotated[Principal, Depends(get_principal)]
