@@ -23,6 +23,7 @@ from app.db.session import get_db
 from app.models import Organization, User, UserRole
 
 _bearer = HTTPBearer(auto_error=False)
+Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
 
 @dataclass(slots=True)
@@ -65,7 +66,7 @@ Client = Annotated[ClientInfo, Depends(client_info)]
 
 async def get_session_principal(
     db: DbSession, client: Client,
-    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    creds: Bearer,
 ) -> Principal:
     """Verify the access token, then bind the DB session to the organization it was issued for.
 

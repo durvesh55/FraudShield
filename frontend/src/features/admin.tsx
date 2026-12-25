@@ -15,6 +15,7 @@ import { Avatar, Badge, Button, Card, cx, Facts, Field, Input, PageHeader, Query
 import { useUrlState } from "@/ui/table";
 import type { AuthOptions } from "./access-layout";
 import { AccountsCard } from "./accounts-card";
+import { ApiKeysCard } from "./api-keys-card";
 import { Time } from "./shared";
 import { TwoFactorCard } from "./two-factor";
 
@@ -107,7 +108,7 @@ function OrgForm({ o }: { o: Organization }) {
             <Field label="Alert threshold" hint="An event scoring this or higher raises an alert (1 to 100)">{(p) => <Input {...p} type="number" min={1} max={100} step={1} required disabled={!manage} value={v.alert_threshold} onChange={(e) => setV({ ...v, alert_threshold: e.target.value })} />}</Field>
           </div>
           <div className="flex items-start justify-between gap-6 border-t border-line pt-5"><div><p className="font-medium">Log record views</p><p className="mt-0.5 max-w-[60ch] text-meta text-muted">Also write an audit entry each time someone opens a transaction or alert. Changes, downloads and exports are always logged.</p></div><Switch label="Log record views" checked={v.audit_reads} disabled={!manage} onChange={(audit_reads) => setV({ ...v, audit_reads })} /></div>
-          <div className="flex items-start justify-between gap-6 border-t border-line pt-5"><div><p className="font-medium">Require two-factor sign-in</p><p className="mt-0.5 max-w-[60ch] text-meta text-muted">Anyone without it must set it up before they can do anything else, including people signed in now. Accounts used by other systems to send events cannot do that and will stop working.</p>
+          <div className="flex items-start justify-between gap-6 border-t border-line pt-5"><div><p className="font-medium">Require two-factor sign-in</p><p className="mt-0.5 max-w-[60ch] text-meta text-muted">Anyone without it must set it up before they can do anything else, including people signed in now. Systems that send events with an API key are not affected, but one that signs in as a user will stop working.</p>
             {manage && !me.mfa_enabled && !v.require_mfa ? <p className="mt-1.5 text-meta">Turn it on for yourself in <TextLink to="/settings">Settings</TextLink> first.</p> : !!without && <p className="mt-1.5 text-meta">{without === 1 ? "1 active person does" : `${without} active people do`} not have it yet.</p>}
           </div><Switch label="Require two-factor sign-in" checked={v.require_mfa} disabled={!manage || (!me.mfa_enabled && !v.require_mfa)} onChange={(require_mfa) => setV({ ...v, require_mfa })} /></div>
           {manage && <div className="flex justify-end"><Button type="submit" variant="primary" disabled={!dirty} loading={save.isPending}>Save changes</Button></div>}
@@ -117,7 +118,7 @@ function OrgForm({ o }: { o: Organization }) {
         <Card title="Profile"><Facts columns={1} items={[["Identifier", o.slug], ["Country", o.country], ["Currency", o.default_currency], ["Data", o.is_demo ? "Synthetic demonstration data" : "Live"]]} /></Card>
         <Card title="Your organizations"><ul className="space-y-3">{me.memberships.map((m) => <li key={m.organization_id} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate font-medium">{m.organization_name}</p><p className="text-meta text-muted">{m.role_name}</p></div>{m.organization_id === o.id ? <Badge tone="accent">Current</Badge> : <SwitchButton onSwitch={() => switchOrg(m.organization_id)} />}</li>)}</ul></Card>
       </div>
-      {manage && <AccountsCard />}
+      {manage && <><AccountsCard /><ApiKeysCard /></>}
     </div>
   );
 }

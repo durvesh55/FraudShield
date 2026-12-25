@@ -8,7 +8,7 @@ from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Unique
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, Timestamped, UUIDPk, utcnow
+from app.db.base import Base, TenantOwned, Timestamped, UUIDPk, utcnow
 
 
 class Organization(UUIDPk, Timestamped, Base):
@@ -78,6 +78,22 @@ class UserRole(UUIDPk, Timestamped, Base):
     role: Mapped[Role] = relationship(lazy="joined")
     user: Mapped[User] = relationship(lazy="joined")
     organization: Mapped[Organization] = relationship(lazy="joined")
+
+
+class ApiKey(UUIDPk, Timestamped, TenantOwned, Base):
+    """Lets a system send events for one organization. Stored hashed; revoked keys are kept as a record."""
+
+    __tablename__ = "api_keys"
+
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                            ForeignKey("users.id", ondelete="SET NULL"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_ip: Mapped[str | None] = mapped_column(String(64))
 
 
 class RefreshToken(UUIDPk, Timestamped, Base):

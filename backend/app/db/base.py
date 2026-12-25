@@ -44,11 +44,12 @@ class TenantOwned:
     )
 
 
-# Tables whose RLS policy is the plain tenant predicate. Kept here so the migration and the
-# tenant-isolation tests use the same list.
-TENANT_TABLES = [
+# Tables whose RLS policy is the plain tenant predicate. The first migration uses the initial list, so never
+# change that one: add later tables to TENANT_TABLES, which the tenant-isolation tests use.
+INITIAL_TENANT_TABLES = [
     "bank_accounts", "beneficiaries", "account_devices", "transactions", "auth_events",
     "event_ingestion_logs", "detection_rules", "risk_assessments", "rule_hits", "model_versions",
     "model_predictions", "alerts", "alert_events", "incidents", "incident_alerts",
     "investigation_notes", "evidence", "simulation_runs",
 ]
+TENANT_TABLES = [*INITIAL_TENANT_TABLES, "api_keys"]

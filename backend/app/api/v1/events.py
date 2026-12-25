@@ -7,11 +7,20 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
-from app.api.deps import DbSession, Paging, Principal, require
+from app.api.deps import (
+    Bearer,
+    Client,
+    DbSession,
+    Paging,
+    Principal,
+    get_principal,
+    get_session_principal,
+    require,
+)
 from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.permissions import P
-from app.models import AuthEvent, BankAccount, Transaction
+from app.models import AuthEvent, BankAccount, Organization, Transaction
 from app.repositories import analytics
 from app.repositories import events as repo
 from app.repositories.listing import like, ordering, page_out, paginate
@@ -29,7 +38,7 @@ from app.schemas.events import (
     TransactionIn,
     TransactionRow,
 )
-from app.services import audit
+from app.services import api_keys, audit
 from app.services.ingestion import Ingestor
 from app.services.ranges import DateRange
 
@@ -40,12 +49,21 @@ ReadTxn = Annotated[Principal, Depends(require(P.TRANSACTIONS_READ))]
 ReadAuth = Annotated[Principal, Depends(require(P.AUTH_EVENTS_READ))]
 
 
-async def ingest_principal(who: Annotated[Principal, Depends(require(P.EVENTS_INGEST))]) -> Principal:
-    await rate_limit.hit("ingest", str(who.org_id), get_settings().ingest_rate_per_minute)
-    return who
+async def ingest_organization(db: DbSession, client: Client, creds: Bearer) -> Organization:
+    """The organization to store events for: an API key's, or that of a signed-in person who may send events.
+
+    These routes are the only place an API key is accepted. Everywhere else it is not a valid access token.
+    """
+    if creds and creds.credentials.startswith(api_keys.PREFIX):
+        org = await api_keys.authenticate(db, creds.credentials, client)
+    else:
+        who = await get_principal(await get_session_principal(db, client, creds))
+        org = (await require(P.EVENTS_INGEST)(who)).organization
+    await rate_limit.hit("ingest", str(org.id), get_settings().ingest_rate_per_minute)
+    return org
 
 
-Ingest = Annotated[Principal, Depends(ingest_principal)]
+Ingest = Annotated[Organization, Depends(ingest_organization)]
 Query_ = Annotated[str | None, Query(max_length=100)]
 
 
@@ -55,17 +73,17 @@ def _status(response: Response, out: IngestOut) -> IngestOut:
 
 
 @transactions.post("", response_model=IngestOut, status_code=201, summary="Ingest one transaction (idempotent)")
-async def ingest_transaction(body: TransactionIn, response: Response, db: DbSession, who: Ingest):
+async def ingest_transaction(body: TransactionIn, response: Response, db: DbSession, org: Ingest):
     """Replaying the same `external_event_id` and payload returns the original result with 200.
     The same id with a different payload returns 409."""
-    out = await (await Ingestor.create(db, who.organization)).transaction(body)
+    out = await (await Ingestor.create(db, org)).transaction(body)
     await db.commit()
     return _status(response, out)
 
 
 @transactions.post("/batch", response_model=list[IngestOut], summary="Ingest up to 200 transactions atomically")
-async def ingest_batch(body: TransactionBatchIn, db: DbSession, who: Ingest):
-    ingestor = await Ingestor.create(db, who.organization)
+async def ingest_batch(body: TransactionBatchIn, db: DbSession, org: Ingest):
+    ingestor = await Ingestor.create(db, org)
     out = [await ingestor.transaction(e) for e in sorted(body.events, key=lambda e: e.occurred_at)]
     await db.commit()
     return out
@@ -73,8 +91,8 @@ async def ingest_batch(body: TransactionBatchIn, db: DbSession, who: Ingest):
 
 @transactions.post("/beneficiaries", response_model=IngestOut, status_code=201,
                    summary="Ingest a beneficiary addition (idempotent)")
-async def ingest_beneficiary(body: BeneficiaryIn, response: Response, db: DbSession, who: Ingest):
-    out = await (await Ingestor.create(db, who.organization)).beneficiary(body)
+async def ingest_beneficiary(body: BeneficiaryIn, response: Response, db: DbSession, org: Ingest):
+    out = await (await Ingestor.create(db, org)).beneficiary(body)
     await db.commit()
     return _status(response, out)
 
@@ -125,9 +143,9 @@ async def get_transaction(transaction_id: uuid.UUID, db: DbSession, who: ReadTxn
 
 @auth_events.post("", response_model=IngestOut, status_code=201,
                   summary="Ingest one authentication event (idempotent)")
-async def ingest_auth_event(body: AuthEventIn, response: Response, db: DbSession, who: Ingest):
+async def ingest_auth_event(body: AuthEventIn, response: Response, db: DbSession, org: Ingest):
     """OTP events carry the outcome only. A body containing an OTP value is rejected."""
-    out = await (await Ingestor.create(db, who.organization)).auth_event(body)
+    out = await (await Ingestor.create(db, org)).auth_event(body)
     await db.commit()
     return _status(response, out)
 

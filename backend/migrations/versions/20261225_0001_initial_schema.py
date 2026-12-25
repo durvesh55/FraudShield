@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 from app.core.permissions import ROLE_LABELS, ROLE_PERMISSIONS
-from app.db.base import TENANT_TABLES
+from app.db.base import INITIAL_TENANT_TABLES
 
 revision: str = '0001'
 down_revision: str | None = None
@@ -42,7 +42,7 @@ def _force_rls(table: str) -> None:
 
 def _security() -> None:
     """Row-Level Security policies and least-privilege grants for the runtime role."""
-    for table in TENANT_TABLES:
+    for table in INITIAL_TENANT_TABLES:
         _force_rls(table)
         op.execute(f"CREATE POLICY tenant_isolation ON {table} "
                    f"USING (organization_id = {ORG}) WITH CHECK (organization_id = {ORG})")

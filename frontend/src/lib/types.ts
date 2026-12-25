@@ -24,6 +24,7 @@ export interface Member {
   id: string; email: string; full_name: string; role: RoleCode; role_name: string; is_active: boolean; mfa_enabled: boolean;
   last_login_at: string | null; joined_at: string;
 }
+export interface ApiKey { id: string; name: string; last4: string; created_at: string; expires_at: string | null; last_used_at: string | null; last_used_ip: string | null }
 export interface Invitation { email: string; full_name: string; role: RoleCode; expires_at: string }
 export interface Role { code: RoleCode; name: string; description: string; permissions: string[] }
 
