@@ -1,0 +1,185 @@
+# Security review
+
+Reviewed 2026-12-25 against commit `43eba18`. The review was done by the same author as the code (an AI coding assistant), by reading the source and running attacks against a local instance. It is not an independent penetration test. Get one before handling real customer data.
+
+## Summary
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| F-01 | Uploads were read to disk before sign-in was checked, with no size limit | Medium | Fixed |
+| F-02 | The incident timeline showed evidence file names to roles that may not see evidence | Medium | Fixed |
+| F-03 | A signed-out session kept working for up to 10 minutes | Medium | Fixed |
+| F-04 | The current password could be guessed without limit when changing it | Medium | Fixed |
+| F-05 | A refused or high-risk payment taught the system to trust the attacker's device | Medium | Fixed |
+| F-06 | Parallel sign-in guesses got past the lockout | Medium | Fixed |
+| F-07 | A wildcard CORS origin was accepted together with credentials | Low | Fixed |
+| D-01 | Pillow 13.0.0 can crash in a function FraudShield does not use | Low | Pending: no fixed release exists |
+
+No Critical or High findings. Every fix has a regression test in `backend/tests/security/test_hardening.py`. Twelve of its thirteen tests failed on the code from before the fixes; the other covers upload validation that already worked and had to keep working.
+
+## Findings
+
+### F-01 Unauthenticated, unlimited uploads
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/api/v1/cases.py:200`, `backend/app/main.py:44`
+- **Description:** The upload form was a route parameter, so the framework stored the whole body in temporary files before the permission check ran. The 25 MB limit was applied only afterwards.
+- **Evidence:** An anonymous request was refused with 401, but only after its entire body had been read.
+- **Impact:** Anyone who could reach the API could fill its temporary disk.
+- **Fix:** `BodyLimitMiddleware` stops reading at the limit, whether or not the client declares a length: 2 MB for ordinary requests, and the upload limit plus 64 KB for evidence. The handler reads the form only after authorization.
+- **Test result:** Passed: anonymous upload refused unread, oversized upload stopped at the limit, large JSON refused, field validation unchanged.
+- **Status:** Fixed
+
+### F-02 Evidence names in the timeline
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/services/incidents.py:263`
+- **Description:** The timeline is built from the audit log and included `evidence.*` entries for every reader.
+- **Evidence:** A Viewer, who has no `evidence:read` permission, received file names through `GET /incidents/{id}/timeline`.
+- **Impact:** File names can identify customers or reveal the state of an investigation.
+- **Fix:** Evidence entries are left out unless the caller holds `evidence:read`.
+- **Test result:** Passed.
+- **Status:** Fixed
+
+### F-03 Access tokens outlived their session
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/services/auth.py:157`, `backend/app/api/deps.py:83`
+- **Description:** Revoking a session stopped token refresh, but not the access token already issued.
+- **Evidence:** After a session was revoked, its access token still returned 200.
+- **Impact:** Someone signing out a stolen session remained exposed until the token expired.
+- **Fix:** Tokens carry a session id. Sign-out, revocation, password change and refresh-token reuse all block that id in Redis for the token's lifetime.
+- **Test result:** Passed for revocation and password change.
+- **Status:** Fixed
+
+### F-04 Unlimited current-password guesses
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/services/auth.py:217`
+- **Description:** Change-password checked the current password without a lockout or an audit entry.
+- **Evidence:** Repeated wrong guesses were all evaluated.
+- **Impact:** A stolen ten-minute token could be turned into the permanent password.
+- **Fix:** Five wrong attempts lock the action for 15 minutes, and each is audited. The counter is separate from sign-in, so a stolen token cannot lock the owner out.
+- **Test result:** Passed.
+- **Status:** Fixed
+
+### F-05 Learning trust from the attack
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/services/ingestion.py:174`
+- **Description:** Any payment recorded its device as known for that account, even one that failed or scored as high risk.
+- **Evidence:** A device used only in a failed payment no longer triggered the new-device rule a day later.
+- **Impact:** An attacker could reduce later scores by probing first.
+- **Fix:** Devices are learned only from completed payments that scored LOW or MEDIUM.
+- **Test result:** Passed for failed and for high-risk payments.
+- **Status:** Fixed
+
+### F-06 Parallel guesses outran the lockout
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/core/rate_limit.py:23`
+- **Description:** Failures were counted after the password check, so simultaneous guesses all saw an unlocked account. Counters and their expiry were also set in two separate steps.
+- **Evidence:** 15 of 15 parallel guesses were evaluated against a limit of 5.
+- **Impact:** Faster password guessing. A crash between the two steps could also leave a counter that never expired.
+- **Fix:** Attempts are counted before the password is checked, and the counter and its expiry are set in one transaction. Password hashing runs in a worker thread so it cannot stall other requests.
+- **Test result:** Passed.
+- **Status:** Fixed
+
+### F-07 Wildcard CORS
+
+- **Severity:** Low
+- **Affected file:** `backend/app/core/config.py:73`
+- **Description:** `FS_CORS_ORIGINS=["*"]` was accepted although credentials are allowed. No origin is allowed by default.
+- **Evidence:** The setting loaded without an error.
+- **Impact:** One configuration mistake would let any website read signed-in responses.
+- **Fix:** The API refuses to start with a wildcard origin.
+- **Test result:** Passed.
+- **Status:** Fixed
+
+### D-01 Pillow ImageMath crash
+
+- **Severity:** Low here
+- **Affected file:** `backend/uv.lock` (installed because ReportLab needs it)
+- **Description:** GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): a particular division in ImageMath crashes the process.
+- **Evidence:** Reported by `pip-audit`.
+- **Impact:** None found. FraudShield never calls ImageMath and never opens uploaded images.
+- **Recommended fix:** Upgrade when a fixed release appears, then remove the `--ignore-vuln` flag from `.github/workflows/ci.yml`.
+- **Test result:** `pip-audit` reports nothing else. `npm audit` reports 0 vulnerabilities.
+- **Status:** Pending
+
+## All 30 audit categories
+
+"Checked" means the control was found in the code and, where a test is named, exercised by it.
+
+| # | Category | Result | Basis |
+|---|---|---|---|
+| 1 | Broken access control | Fixed F-02; otherwise checked | Permission on every route; `test_permission_matrix`, `test_every_route_needs_a_token` |
+| 2 | IDOR / BOLA | Checked | `test_idor_every_object_of_another_tenant_is_404` |
+| 3 | Exposed API keys | Checked | No third-party keys exist. `.env` files are git-ignored |
+| 4 | Price manipulation | Not applicable | Nothing is sold |
+| 5 | Negative quantity | Checked | Payment amounts must be above zero (`backend/app/schemas/events.py:15`) |
+| 6 | Fake payment | Not applicable | FraudShield records payments and never executes them |
+| 7 | Coupon and reward abuse | Not applicable | No such feature |
+| 8 | Privilege escalation | Checked | The role is re-read from the database on each request; `test_role_in_the_token_is_not_trusted` |
+| 9 | Authentication and OTP bypass | Fixed F-04, F-06 | FraudShield has no OTP sign-in. It stores OTP outcomes, never codes |
+| 10 | Prompt injection | Not applicable | No language model is used |
+| 11 | Cross-site scripting | Checked | React escapes output; there is no raw HTML; the content security policy allows scripts from the site itself only, and all 14 app pages ran under it without violations |
+| 12 | Malicious file upload | Fixed F-01; otherwise checked | Type allow-list matched to content, random storage names, private folder. No malware scan |
+| 13 | Environment variable exposure | Checked | The web build uses no secrets; API errors hide details |
+| 14 | SQL injection | Checked | Bound parameters throughout; sort columns come from an allow-list |
+| 15 | JWT vulnerabilities | Fixed F-03 | Algorithm, issuer, audience and expiry are enforced; forged tokens are tested |
+| 16 | Rate limits and denial of service | Fixed F-01, F-06 | No load test was run. Volumetric attacks need protection in front of the server |
+| 17 | RLS bypass | Checked | `test_every_table_with_an_organization_has_forced_rls`, `test_runtime_role_has_no_way_around_rls`, `test_raw_sql_sees_only_the_current_tenant` |
+| 18 | Predictable tokens | Checked | Tokens come from `secrets`; `random` appears only in the simulator and demo seed |
+| 19 | CSRF | Checked | Bearer header for the API; strict same-site cookie plus CSRF header for refresh |
+| 20 | CORS | Fixed F-07 | Off unless exact origins are configured |
+| 21 | SSRF | Not applicable | The server fetches no URLs |
+| 22 | Session management | Fixed F-03 | Refresh tokens rotate, and reuse ends the session |
+| 23 | OAuth / SSO | Not applicable | Not implemented |
+| 24 | Prototype pollution | Checked by reading | No deep merge of user input; `npm audit` clean |
+| 25 | ReDoS | Checked by reading | Patterns are simple and inputs are length-limited |
+| 26 | WebSocket hijacking | Not applicable | Live updates use an authenticated HTTP stream |
+| 27 | Template injection | Not applicable | No template engine; report text is escaped |
+| 28 | Dependencies | D-01 pending | `pip-audit`, `npm audit`; both also run in CI |
+| 29 | Mass assignment | Checked | Request models reject unknown fields (`backend/app/schemas/common.py:16`) |
+| 30 | Misconfiguration | Checked; containers unverified | Unsafe production settings are refused at start. Container settings were reviewed but never run |
+
+## Known limits
+
+- There is no multi-factor sign-in and no single sign-on.
+- There are no machine credentials. A system that sends events signs in as a user, so give it an account of its own.
+- Anyone who knows an email address can lock that account for 15 minutes with five wrong passwords.
+- An organization admin adding a user learns whether an email address already has an account.
+- Uploaded files are not scanned for malware. Treat downloads as untrusted.
+- A successful sign-in that scores as low risk makes a device familiar after a day, even if an attacker made it.
+- Rules look back from each event's own time. An event that arrives late does not change the score of events already assessed.
+- `users` and `refresh_tokens` belong to no single organization, so they are protected by application code and table grants, not row-level security.
+- Removing the newest audit entries cannot be detected from the table alone. Record `head_hash` from `GET /audit-logs/verify-chain` in another system regularly.
+- An open simulator stream is authorized when it starts, not again while it runs.
+- The database owner and the server's administrator can read and change everything.
+
+## Pre-deployment checklist
+
+| Item | State |
+|---|---|
+| All API endpoints have appropriate authorization | Done |
+| Resource ownership is validated | Done |
+| No confidential API keys are exposed | Done |
+| Prices and payments are verified server-side | Not applicable |
+| Authentication and OTP systems are secured | Done; no multi-factor sign-in |
+| User inputs are validated on the backend | Done |
+| Database queries are protected against injection | Done |
+| File uploads are securely handled | Done; no malware scan |
+| JWT and session security is implemented | Done |
+| Rate limiting and resource protection are enabled | Done; not load tested |
+| Database access policies are verified | Done |
+| AI tools have restricted permissions | Not applicable |
+| Dependencies are scanned for vulnerabilities | Done; D-01 open |
+| Production configurations are hardened | Written; not run in containers |
+| Security regression tests have passed | Done: all 219 backend tests passed on 2026-12-25 |
+
+Before going live, also: commission an independent test, run the container stack once in staging, rehearse a restore from backup, and send logs to a system that alerts on them.
+
+## Reporting a vulnerability
+
+Report it privately to the maintainer, not in a public issue. Include the steps to reproduce it and leave out real customer data.

@@ -12,33 +12,39 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 - [x] 5. Incidents, evidence, audit log
 - [x] 6. Frontend connected to the backend, redesigned with 3D, light theme by default, and given a public home page on 2026-12-25
 - [x] 7. Machine learning and analytics
-- [ ] 8. Reports, testing, hardening. Reports and tests exist; the security review and its documents remain
-- [ ] 9. Deployment, documentation, release
+- [x] 8. Reports, testing, hardening. Seven security findings fixed; see `docs/security.md`
+- [x] 9. Deployment files and documentation. The containers and the CI workflow have never been run: Docker is not installed here and there is no git remote
 
 ## Next
 
-1. Write `docs/security.md` and `docs/threat-model.md`. Include: rules look backward from each event's own time, so late arrivals are not re-evaluated; lockout is per email, so someone can lock another user out; removing the newest audit entries cannot be detected from the table alone.
-2. Write the frontend and backend Dockerfiles, `docker-compose.yml`, `.env.example` and the GitHub Actions workflow. Docker is not installed on this machine, so these cannot be verified here; say so.
-3. Write `README.md`, `LICENSE` and the deployment guide.
-4. Fill or remove the empty `ml/` folders. The model code lives in `backend/app/ml`.
+1. Run `docker compose up --build` on a machine with Docker, following `docs/deployment.md`, and fix what appears.
+2. When the user adds a git remote and asks for a push, watch the first CI run.
+3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`.
 
-Nothing has been committed to git yet.
+Not built, and worth offering: multi-factor sign-in, API keys for systems that send events, malware scanning of evidence.
+
+Work is committed locally on `main`. Nothing has been pushed.
 
 ## Test status
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 200 passed, 2026-12-25 |
+| Backend `pytest` | 219 passed, 2026-12-25 |
 | Backend `ruff` | Clean, 2026-12-25 |
-| Frontend build and unit tests | Build passes, 8 passed, 2026-12-25, after the redesign |
-| Browser tests | 15 passed, 2026-12-25, after the redesign and home page (4.4 min) |
+| Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
+| Browser tests | Last full run 14 of 15 passed, 2026-12-25. The other failed on a loose text match in the test; corrected, then passed 3 of 3 |
+| Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
+| Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
+| Docker images, Compose, GitHub Actions | Never run |
 
 ## Interface design
 
 - Tokens are in `frontend/src/styles.css`. Display type is Red Hat Display; body type is Inter.
-- The signature element is the 3D shield in `frontend/src/scene/`: one coin per monitored transaction (scaled down above 420), coloured by risk, with riskier ones closer to the shield. It appears on the home page and sign-in (example data), Command Center and the simulator.
+- The user rejected a hero of floating coins and then a plain page as "very basic". The home page is now a full enterprise landing page: navy, white, and the `--band` gradient, with teal for actions only.
+- The 3D coin scene in `frontend/src/scene/` remains on Command Center and the simulator, where each coin is a real monitored transaction. Riskier ones sit closer to the centre.
+- The sidebar is navy in the light theme (`.rail`). On navy bands use the `onBand` button variant; colour overrides through `className` lose to the base style.
 - The scene is decorative and hidden from screen readers, so its numbers must always be written beside it. It loads separately, pauses off screen, stays still for reduced motion, and drops to a still picture on slow graphics.
-- The home page is `frontend/src/features/home.tsx`, at `/`. Its takeover story and `public/home-alert.webp` come from the seeded demo data; keep them truthful if scoring changes.
+- The home page is `frontend/src/features/home.tsx` and `home-sections.tsx`, at `/`. Its takeover story, access table and the two `public/home-*.webp` screenshots come from the seeded demo data; keep them truthful if scoring changes.
 - Light is the default theme (the user asked for it on 2026-12-25). Dark is one click away in the header.
 - Everything around it stays quiet. Severity is never shown by colour alone.
 - Browser tests freeze if the laptop sleeps during a run; rerun them before believing a timeout.

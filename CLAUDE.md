@@ -16,6 +16,8 @@ Update `docs/checklist.md` after each piece of work, not only at the end: sessio
 - 2026-12-25: the interface looked too basic. Make it modern and attractive, with 3D elements, at Claude's discretion, with a light theme by default. This overrides the restrained styling in the master prompt where they conflict.
 - From the master prompt: real functionality only (no fake buttons, dead links or hardcoded metrics), and never claim a test passed unless it ran.
 - Never commit secrets. Never print `backend/.env`.
+- 2026-12-25: the look should be professional, like an established enterprise vendor. No floating coins on the home or sign-in page.
+- Commit locally; push only when the user asks.
 
 ## Run locally (Windows, no Docker)
 
@@ -34,3 +36,7 @@ Port 8000 belongs to the user's Splunk service. Leave it alone.
 
 - Backend, in `backend/`: `.venv\Scripts\python.exe -m pytest` and `.venv\Scripts\python.exe -m ruff check .`
 - Frontend, in `frontend/`: `npm run build`, `npm test`, `npm run e2e` (e2e serves `dist`, so build first; it uses the test database)
+
+## Operator commands
+
+`backend/scripts/manage.py` creates organizations and imports accounts; `backend/scripts/seed_demo.py` creates the demo data. See `docs/deployment.md`.
