@@ -17,6 +17,7 @@ Update `docs/checklist.md` after each piece of work, not only at the end: sessio
 - From the master prompt: real functionality only (no fake buttons, dead links or hardcoded metrics), and never claim a test passed unless it ran.
 - Never commit secrets. Never print `backend/.env`.
 - 2026-12-25: the look should be professional, like an established enterprise vendor. No floating coins on the home or sign-in page.
+- 2026-12-25: use vibrant, refreshing colours (mint, cobalt, lemon and soft tints), not navy and grey.
 - Commit locally; push only when the user asks.
 
 ## Run locally (Windows, no Docker)

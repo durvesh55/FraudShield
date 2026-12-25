@@ -12,8 +12,8 @@ export function Streams({ className }: { className?: string }) {
   const lines = Array.from({ length: 13 }, (_, i) => `M-40 ${40 + i * 46} C 300 ${10 + i * 40}, 520 ${330 + (i - 6) * 9}, 760 ${300 + (i - 6) * 12} S 1220 ${60 + i * 44}, 1500 ${20 + i * 50}`);
   return (
     <svg aria-hidden viewBox="0 0 1440 620" preserveAspectRatio="none" className={cx("absolute inset-0 size-full", className)} fill="none">
-      {lines.map((d, i) => <path key={i} d={d} stroke="#fff" strokeOpacity={0.13} vectorEffect="non-scaling-stroke" />)}
-      {[1, 4, 7, 10].map((i, n) => <path key={i} d={lines[i]} pathLength={100} className="pulse-line" stroke="#7df3ff" strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ animationDelay: `${n * -2.3}s` }} />)}
+      {lines.map((d, i) => <path key={i} d={d} stroke="#fff" strokeOpacity={0.2} vectorEffect="non-scaling-stroke" />)}
+      {[1, 4, 7, 10].map((i, n) => <path key={i} d={lines[i]} pathLength={100} className="pulse-line" stroke="#ffe14d" strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ animationDelay: `${n * -2.3}s` }} />)}
     </svg>
   );
 }
@@ -47,11 +47,12 @@ const FACTS = [["10", "detection rules, each with thresholds you set"], ["7", "w
 export function Facts() {
   return (
     <dl className="grid gap-x-10 gap-y-8 text-white sm:grid-cols-2 lg:grid-cols-4">
-      {FACTS.map(([n, text]) => <div key={text} className="flex flex-col border-l-2 border-[#5ee7f7] pl-5"><dt className="order-2 mt-1.5 max-w-[24ch] text-[#d5e4f7]">{text}</dt><dd className="num font-display text-[2.75rem] leading-none font-bold tracking-tight">{n}</dd></div>)}
+      {FACTS.map(([n, text]) => <div key={text} className="flex flex-col border-l-2 border-lemon pl-5"><dt className="order-2 mt-1.5 max-w-[24ch] text-white">{text}</dt><dd className="num font-display text-[2.75rem] leading-none font-bold tracking-tight">{n}</dd></div>)}
     </dl>
   );
 }
 
+const TINTS = ["bg-tint-sky", "bg-tint-lilac", "bg-tint-lemon", "bg-tint-coral", "bg-tint-mint"];
 const STAGES = [
   { icon: Inbox, title: "Events arrive", text: "Payments, sign-ins, code checks and new payees come in over one API." },
   { icon: ListChecks, title: "Rules check them", text: "Each event is compared with that customer's own history." },
@@ -63,9 +64,9 @@ export function Pipeline() {
   return (
     <ol className="relative mt-12 grid gap-y-8 lg:grid-cols-5 lg:gap-x-6">
       <li aria-hidden className="absolute top-7 bottom-7 left-7 w-px bg-line lg:top-7 lg:right-[10%] lg:bottom-auto lg:left-7 lg:h-px lg:w-auto"><span className="runner absolute size-2 rounded-full bg-accent" /></li>
-      {STAGES.map(({ icon: Icon, title, text }) => (
+      {STAGES.map(({ icon: Icon, title, text }, i) => (
         <li key={title} className="relative flex gap-5 lg:block">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-accent-text shadow-md"><Icon className="size-6" aria-hidden /></span>
+          <span className={cx("flex size-14 shrink-0 items-center justify-center rounded-xl text-ink", TINTS[i])}><Icon className="size-6" aria-hidden /></span>
           <div className="lg:mt-5"><h3 className="font-display text-[1.1875rem] font-bold">{title}</h3><p className="mt-1.5 max-w-[34ch] text-muted">{text}</p></div>
         </li>
       ))}
@@ -75,7 +76,7 @@ export function Pipeline() {
 
 function Tile({ title, text, className, children }: { title: string; text: string; className?: string; children?: ReactNode }) {
   return (
-    <article className={cx("flex flex-col overflow-hidden rounded-xl border border-line bg-surface p-6 sm:p-7", className)}>
+    <article className={cx("flex flex-col overflow-hidden rounded-2xl p-6 sm:p-7", className)}>
       <h3 className="font-display text-[1.3125rem] leading-snug font-bold tracking-tight">{title}</h3>
       <p className="mt-2 max-w-[56ch] text-muted">{text}</p>
       {children && <div className="mt-6 flex flex-1 flex-col justify-end">{children}</div>}
@@ -101,7 +102,7 @@ function ChainDemo() {
         {ENTRIES.map((e, i) => {
           const bad = altered && i > 0, Icon = bad ? Link2Off : Link2;
           return (
-            <li key={e} className={cx("flex items-center gap-3 rounded-lg border px-3.5 py-2.5 transition-colors", bad ? "border-critical/50 bg-critical/8" : "border-line bg-elevated")}>
+            <li key={e} className={cx("flex items-center gap-3 rounded-lg border px-3.5 py-2.5 transition-colors", bad ? "border-critical/60 bg-surface" : "border-transparent bg-surface")}>
               <Icon className={cx("size-4 shrink-0", bad ? "text-critical-text" : "text-success-text")} aria-hidden />
               <span className="flex-1">{altered && i === 1 ? "Evidence deleted" : e}</span>
               <span className={cx("font-mono text-caption", bad ? "text-critical-text" : "text-muted")}>{hashes?.now[i]?.slice(0, 10)}</span>
@@ -123,22 +124,22 @@ const SCENARIOS = ["Account takeover", "Transaction burst", "New beneficiary, hi
 export function Features() {
   return (
     <div className="mt-12 grid gap-5 lg:grid-cols-6">
-      <Tile className="lg:col-span-4 lg:row-span-2 lg:[contain:size]" title="Every score explains itself" text="Each alert lists the rules that fired, the values that set them off and the points they added. Two rules that notice the same thing count once.">
+      <Tile className="bg-tint-sky lg:col-span-4 lg:row-span-2 lg:[contain:size]" title="Every score explains itself" text="Each alert lists the rules that fired, the values that set them off and the points they added. Two rules that notice the same thing count once.">
         <img src="/home-alert.webp" width={1680} height={1254} loading="lazy" alt="A critical FraudShield alert scoring 85 out of 100, with each contributing factor and rule listed" className="settle -mr-7 -mb-7 w-[calc(100%+1.75rem)] max-w-none flex-1 rounded-tl-xl object-cover object-left-top lg:min-h-0 border-t border-l border-line shadow-lg" />
       </Tile>
-      <Tile className="lg:col-span-2" title="One case, not many alarms" text="Events on the same account are folded into one alert, so analysts see the story.">
-        <ul className="space-y-2">{GROUPED.map(([t, e, s]) => <li key={t} className="flex items-center gap-3 rounded-lg bg-elevated px-3.5 py-2"><span className="num text-meta text-muted">{t}</span><span className="flex-1">{e}</span><span className="num font-semibold">{s}</span></li>)}</ul>
+      <Tile className="bg-tint-coral lg:col-span-2" title="One case, not many alarms" text="Events on the same account are folded into one alert, so analysts see the story.">
+        <ul className="space-y-2">{GROUPED.map(([t, e, s]) => <li key={t} className="flex items-center gap-3 rounded-lg bg-surface px-3.5 py-2"><span className="num text-meta text-muted">{t}</span><span className="flex-1">{e}</span><span className="num font-semibold">{s}</span></li>)}</ul>
         <div aria-hidden className="mx-auto h-5 w-px bg-control" />
-        <p className="flex items-center justify-between gap-3 rounded-lg border border-critical/40 bg-critical/8 px-3.5 py-2.5 font-semibold">One critical alert<SeverityBadge level="CRITICAL" /></p>
+        <p className="flex items-center justify-between gap-3 rounded-lg border border-critical/50 bg-surface px-3.5 py-2.5 font-semibold">One critical alert<SeverityBadge level="CRITICAL" /></p>
       </Tile>
-      <Tile className="lg:col-span-2" title="Rehearse the attack" text="Play any of these through the live detection pipeline. Everything it creates is marked as simulated.">
-        <ul className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <li key={s} className="rounded-md border border-line bg-elevated px-2.5 py-1 text-meta">{s}</li>)}</ul>
+      <Tile className="bg-tint-lemon lg:col-span-2" title="Rehearse the attack" text="Play any of these through the live detection pipeline. Everything it creates is marked as simulated.">
+        <ul className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <li key={s} className="rounded-md bg-surface px-2.5 py-1 text-meta">{s}</li>)}</ul>
       </Tile>
-      <Tile className="lg:col-span-3" title="An audit log that shows tampering" text="Each entry is sealed with the one before it. Try changing history."><ChainDemo /></Tile>
-      <Tile className="lg:col-span-3" title="Evidence and reports that hold up" text="Files are fingerprinted on upload and checked again before every download. A finished case exports with its scores, notes and timeline.">
+      <Tile className="bg-tint-lilac lg:col-span-3" title="An audit log that shows tampering" text="Each entry is sealed with the one before it. Try changing history."><ChainDemo /></Tile>
+      <Tile className="bg-tint-mint lg:col-span-3" title="Evidence and reports that hold up" text="Files are fingerprinted on upload and checked again before every download. A finished case exports with its scores, notes and timeline.">
         <ul className="space-y-2">
           {([[FileCheck2, "bank-statement.pdf", "SHA-256 matches"], [FileCheck2, "login-history.csv", "SHA-256 matches"], [FileText, "Investigation report", "PDF or CSV"]] as const).map(([Icon, name, note]) => (
-            <li key={name} className="flex items-center gap-3 rounded-lg border border-line px-3.5 py-3"><Icon className="size-5 shrink-0 text-accent-text" aria-hidden /><span className="flex-1 font-medium">{name}</span><span className="text-meta text-muted">{note}</span></li>
+            <li key={name} className="flex items-center gap-3 rounded-lg bg-surface px-3.5 py-3"><Icon className="size-5 shrink-0 text-accent-text" aria-hidden /><span className="flex-1 font-medium">{name}</span><span className="text-meta text-muted">{note}</span></li>
           ))}
         </ul>
       </Tile>
@@ -163,7 +164,7 @@ export function AccessTable() {
         <thead><tr className="border-b border-white/15"><th scope="col" className="px-5 py-4 font-semibold">What people can do</th>{ROLES.map((r) => <th key={r} scope="col" className="px-3 py-4 text-center font-semibold">{r}</th>)}</tr></thead>
         <tbody>{ACCESS.map(([what, who]) => (
           <tr key={what} className="border-b border-white/10 last:border-b-0"><th scope="row" className="px-5 py-3.5 font-normal">{what}</th>
-            {who.map((yes, i) => <td key={i} className="px-3 py-3.5 text-center">{yes ? <Check className="inline size-4.5 text-[#5ee7f7]" aria-hidden /> : <Minus className="inline size-4 text-[#8ea6cb]" aria-hidden />}<span className="sr-only">{yes ? "Yes" : "No"}</span></td>)}</tr>
+            {who.map((yes, i) => <td key={i} className="px-3 py-3.5 text-center">{yes ? <Check className="inline size-4.5 text-lemon" aria-hidden /> : <Minus className="inline size-4 text-[#a9bbff]" aria-hidden />}<span className="sr-only">{yes ? "Yes" : "No"}</span></td>)}</tr>
         ))}</tbody>
       </table>
     </div>

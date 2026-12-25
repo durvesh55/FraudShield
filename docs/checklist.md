@@ -32,7 +32,7 @@ Work is committed locally on `main`. Nothing has been pushed.
 | Backend `pytest` | 219 passed, 2026-12-25 |
 | Backend `ruff` | Clean, 2026-12-25 |
 | Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
-| Browser tests | Last full run 14 of 15 passed, 2026-12-25. The other failed on a loose text match in the test; corrected, then passed 3 of 3 |
+| Browser tests | 15 passed, 2026-12-25, with the vibrant palette |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Docker images, Compose, GitHub Actions | Never run |
@@ -40,11 +40,11 @@ Work is committed locally on `main`. Nothing has been pushed.
 ## Interface design
 
 - Tokens are in `frontend/src/styles.css`. Display type is Red Hat Display; body type is Inter.
-- The user rejected a hero of floating coins and then a plain page as "very basic". The home page is now a full enterprise landing page: navy, white, and the `--band` gradient, with teal for actions only.
+- The user rejected a hero of floating coins, then a plain page as "very basic", then asked for vibrant, refreshing colours. The home page is a full enterprise landing page in blocks of colour: mint hero, cobalt band, tinted feature tiles, lemon close. Red, orange and amber are reserved for risk.
 - The 3D coin scene in `frontend/src/scene/` remains on Command Center and the simulator, where each coin is a real monitored transaction. Riskier ones sit closer to the centre.
-- The sidebar is navy in the light theme (`.rail`). On navy bands use the `onBand` button variant; colour overrides through `className` lose to the base style.
+- The sidebar is cobalt in the light theme (`.rail`). On cobalt or mint use the `onBand` button variant, and on lemon `deep`; colour overrides through `className` lose to the base style.
 - The scene is decorative and hidden from screen readers, so its numbers must always be written beside it. It loads separately, pauses off screen, stays still for reduced motion, and drops to a still picture on slow graphics.
-- The home page is `frontend/src/features/home.tsx` and `home-sections.tsx`, at `/`. Its takeover story, access table and the two `public/home-*.webp` screenshots come from the seeded demo data; keep them truthful if scoring changes.
+- The home page is `frontend/src/features/home.tsx` and `home-sections.tsx`, at `/`. Its takeover story, access table and the two `public/home-*.webp` screenshots come from the seeded demo data; keep them truthful if scoring changes, and retake the screenshots if the app's colours change.
 - Light is the default theme (the user asked for it on 2026-12-25). Dark is one click away in the header.
 - Everything around it stays quiet. Severity is never shown by colour alone.
 - Browser tests freeze if the laptop sleeps during a run; rerun them before believing a timeout.
