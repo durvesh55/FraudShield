@@ -39,7 +39,7 @@ function Overview({ d, currency, range }: { d: Data; currency: string; range: st
         <h2 id="overview" className="max-w-[13ch] font-display text-[2rem] leading-[1.08] font-extrabold tracking-tight xl:text-[2.5rem]">
           {d.open_alerts ? `${count(d.open_alerts)} ${d.open_alerts === 1 ? "alert is" : "alerts are"} waiting for review` : "No alerts are waiting"}
         </h2>
-        <p className="mt-4 max-w-[30ch] text-[#d5e4f7]">{count(d.kpis.transactions)} transactions worth <span className="num font-semibold text-white">{moneyShort(d.kpis.value, currency)}</span> monitored in this period.</p>
+        <p className="mt-4 max-w-[30ch] text-on-band">{count(d.kpis.transactions)} transactions worth <span className="num font-semibold text-white">{moneyShort(d.kpis.value, currency)}</span> monitored in this period.</p>
         <div className="mt-6 flex flex-wrap gap-2 lg:mt-auto lg:pt-6">
           <Button asChild variant="onBand"><Link to="/alerts"><BellRing className="size-4" aria-hidden />Review alerts</Link></Button>
         </div>

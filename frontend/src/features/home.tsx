@@ -87,10 +87,10 @@ const TRUST = [
   { icon: Users, title: "Access by role", text: "Admins, managers, analysts, auditors and viewers each see and change only what their role allows." },
 ];
 
-function Entry({ large, light }: { large?: boolean; light?: boolean }) {
+function Entry({ large, deep }: { large?: boolean; deep?: boolean }) {
   const { state } = useAuth();
   const inside = state.status === "in";
-  return <Button asChild variant={light ? "onBand" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
+  return <Button asChild variant={deep ? "deep" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
 }
 
 const SECTIONS = [["#how", "How it works"], ["#takeover", "See an attack"], ["#features", "Features"], ["#security", "Security"], ["#questions", "Questions"]] as const;
@@ -114,13 +114,13 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section className="relative isolate overflow-x-clip">
+        <section className="relative isolate overflow-x-clip bg-mint">
           <div className={cx(wrap, "pt-14 pb-12 text-center sm:pt-20")}>
             <h1 className="rise mx-auto max-w-[16ch] font-display text-[clamp(2.625rem,6vw,4.75rem)] leading-[1.02] font-bold tracking-[-0.035em]">Fraud starts with one odd login</h1>
-            <p className="rise mx-auto mt-6 max-w-[56ch] text-[1.1875rem] leading-relaxed text-muted [animation-delay:80ms]">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
+            <p className="rise mx-auto mt-6 max-w-[56ch] text-[1.1875rem] leading-relaxed text-mint-muted [animation-delay:80ms]">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
             <div className="rise mt-8 flex flex-wrap justify-center gap-3 [animation-delay:140ms]">
               <Entry large />
-              <Button asChild className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>
+              <Button asChild variant="onBand" className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>
             </div>
           </div>
           <div className="relative">
@@ -147,11 +147,11 @@ export default function Home() {
           <Features />
         </section>
 
-        <section id="security" className="relative isolate scroll-mt-16 overflow-hidden bg-[#0b2146] py-20 text-[#f8fafc] sm:py-28">
+        <section id="security" className="relative isolate scroll-mt-16 overflow-hidden bg-cobalt py-20 text-white sm:py-28">
           <div className={wrap}>
             <h2 className={h2}>Built for people who get audited</h2>
             <dl className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-              {TRUST.map(({ icon: Icon, title, text }) => <div key={title}><dt className="text-[1.0625rem] font-semibold"><Icon className="mb-4 size-6 text-[#5ee7f7]" aria-hidden />{title}</dt><dd className="mt-2 text-[#b6c5de]">{text}</dd></div>)}
+              {TRUST.map(({ icon: Icon, title, text }) => <div key={title}><dt className="text-[1.0625rem] font-semibold"><Icon className="mb-4 size-11 rounded-xl bg-aqua p-2.5 text-deep" aria-hidden />{title}</dt><dd className="mt-2 text-on-band">{text}</dd></div>)}
             </dl>
             <div className="mt-14"><AccessTable /></div>
           </div>
@@ -162,15 +162,14 @@ export default function Home() {
           <Faq />
         </section>
 
-        <section className="relative isolate overflow-hidden bg-[image:var(--band)] text-white">
-          <Streams className="-z-1" />
+        <section className="relative isolate overflow-hidden bg-lemon text-deep">
           <div className={cx(wrap, "flex flex-wrap items-center justify-between gap-8 py-20")}>
-            <div><h2 className={h2}>Run the attack yourself</h2><p className="mt-4 max-w-[52ch] text-[1.0625rem] text-[#d5e4f7]">Sign in, open the simulator, and play an account takeover through the live detection pipeline.</p></div>
-            <Entry large light />
+            <div><h2 className={h2}>Run the attack yourself</h2><p className="mt-4 max-w-[52ch] text-[1.0625rem]">Sign in, open the simulator, and play an account takeover through the live detection pipeline.</p></div>
+            <Entry large deep />
           </div>
         </section>
       </main>
-      <footer className="bg-[#08183a] text-[#b6c5de]" style={{ "--accent": "#22d3ee" } as CSSProperties}>
+      <footer className="bg-deep text-[#c3cff5]" style={{ "--accent": "#7df0d3" } as CSSProperties}>
         <div className={cx(wrap, "grid gap-10 py-14 md:grid-cols-[1.6fr_1fr_1fr]")}>
           <div><span className="inline-block text-white"><Logo /></span><p className="mt-4 max-w-[44ch]">Fraud monitoring and investigation for banks and payment companies.</p></div>
           <nav aria-label="Footer"><p className="font-semibold text-white">Explore</p><ul className="mt-3 space-y-2.5">{SECTIONS.map(([href, name]) => <li key={href}><a href={href} className="hover:text-white">{name}</a></li>)}</ul></nav>

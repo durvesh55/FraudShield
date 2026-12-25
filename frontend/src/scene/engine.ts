@@ -105,7 +105,7 @@ export class ShieldScene {
     room.dispose();
     pmrem.dispose();
 
-    this.plate = new THREE.MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.18 });
+    this.plate = new THREE.MeshPhysicalMaterial({ metalness: 0.1, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.18 });
     this.bars = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.35, emissiveIntensity: 1.1 });
     const extrude = (shape: THREE.Shape, depth: number, bevel: number) => {
       const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 28 });
@@ -199,6 +199,7 @@ export class ShieldScene {
       this.groups[l].material.emissiveIntensity = l === "LOW" ? 0.12 : 0.55;
     }
     this.plate.color.copy(color("--scene-plate"));
+    this.plate.emissive.copy(color("--scene-plate")).multiplyScalar(0.35);
     this.bars.color.copy(color("--scene-bars"));
     this.bars.emissive.copy(color("--scene-bars"));
     this.cyan.color.copy(color("--scene-key"));

@@ -8,18 +8,18 @@
 /* ---- Design tokens: the only place raw colours are defined. ---- */
 :root {
   color-scheme: dark;
-  --bg: #060b17;
-  --sidebar: #0a1122;
-  --surface: #101a2d;
-  --elevated: #1a273d;
-  --line: #223049;
-  --control: #5b6b84; /* 3:1 boundary for inputs */
+  --bg: #070f2b;
+  --sidebar: #0b1742;
+  --surface: #101c49;
+  --elevated: #1b2b66;
+  --line: #293b7a;
+  --control: #6d81c2; /* 3:1 boundary for inputs */
   --ink: #f8fafc;
-  --muted: #94a3b8;
-  --accent: #22d3ee;
-  --accent-ink: #04121c;
-  --accent-text: #22d3ee;
-  --indigo: #818cf8;
+  --muted: #a9b8e0;
+  --accent: #3ff0c8;
+  --accent-ink: #04241d;
+  --accent-text: #5ff2d2;
+  --indigo: #a08bff;
   --critical: #f05252;
   --critical-text: #fb8585;
   --high: #fb923c;
@@ -29,40 +29,43 @@
   --success: #34d399;
   --success-text: #34d399;
   --danger-fill: #c93030;
-  --glass: rgb(20 31 51 / 0.86);
-  --glass-line: rgb(148 163 184 / 0.2);
+  --glass: rgb(18 30 78 / 0.9);
+  --glass-line: rgb(169 184 224 / 0.22);
   --scrim: rgb(4 8 18 / 0.62);
   --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.5 3.6' fill='none' stroke='%230b1120' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --surface-top: #15213a;
+  --surface-top: #15245a;
   --hero: linear-gradient(115deg, #15213a, #101a2d 60%);
-  --band: linear-gradient(102deg, #0a1c40 0%, #12418f 48%, #0a6784 100%);
+  --band: linear-gradient(102deg, #1a2fd0 0%, #1557e8 55%, #0076a6 100%);
   --edge: rgb(190 220 255 / 0.09);
-  --bar: rgb(6 11 23 / 0.8);
-  --ambient-a: rgb(34 211 238 / 0.11);
-  --ambient-b: rgb(129 140 248 / 0.15);
-  --button-top: #67e8f9;
-  --scene-low: #6f8fc4;
-  --scene-plate: #1c3f6e;
-  --scene-bars: #22d3ee;
-  --scene-key: #4fdcf5;
+  --bar: rgb(7 15 43 / 0.85);
+  --ambient-a: rgb(63 240 200 / 0.1);
+  --ambient-b: rgb(80 110 255 / 0.2);
+  --button-top: #7df5da;
+  --scene-low: #8fb4ff;
+  --scene-plate: #d5e2ff;
+  --scene-bars: #3ff0c8;
+  --scene-key: #7df0d3;
   --shadow-card: 0 18px 40px -28px rgb(0 0 0 / 0.9);
   --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.5);
   --shadow-lg: 0 24px 60px -16px rgb(0 0 0 / 0.65);
+  /* Brand blocks. Red, orange and amber are reserved for risk, so none of these may be used for severity. */
+  --mint: #0b4a46; --mint-muted: #bfeee2;
+  --tint-sky: #12305f; --tint-mint: #0b3f3a; --tint-lemon: #3d3810; --tint-lilac: #30286b; --tint-coral: #4a2622;
 }
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f5f7fa;
+  --bg: #effaf8;
   --sidebar: #ffffff;
   --surface: #ffffff;
-  --elevated: #f1f5f9;
-  --line: #dbe3ee;
-  --control: #7c8aa0;
-  --ink: #0f172a;
-  --muted: #475569;
-  --accent: #0a7c99;
+  --elevated: #e0f3f4;
+  --line: #cbe3e8;
+  --control: #6b829b;
+  --ink: #0b1b4d;
+  --muted: #41517c;
+  --accent: #1f4bff;
   --accent-ink: #ffffff;
-  --accent-text: #0b647d;
-  --indigo: #4f46e5;
+  --accent-text: #1b3fd6;
+  --indigo: #7a4dff;
   --critical: #dc2626;
   --critical-text: #b91c1c;
   --high: #ea580c;
@@ -82,20 +85,22 @@
   --bar: rgb(255 255 255 / 0.92);
   --ambient-a: transparent;
   --ambient-b: transparent;
-  --button-top: #0a7c99;
-  --scene-low: #5b86e0;
-  --scene-plate: #2f6fe0;
-  --scene-bars: #38d6f0;
-  --scene-key: #38bdf8;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05);
-  --shadow-md: 0 8px 24px -10px rgb(15 23 42 / 0.18);
-  --shadow-lg: 0 24px 60px -20px rgb(15 23 42 / 0.3);
+  --button-top: #3a63ff;
+  --scene-low: #8fd0ff;
+  --scene-plate: #e4eeff;
+  --scene-bars: #7df0d3;
+  --scene-key: #7df0d3;
+  --shadow-card: 0 1px 2px rgb(11 27 77 / 0.05), 0 10px 24px -18px rgb(11 27 77 / 0.25);
+  --shadow-md: 0 8px 24px -10px rgb(11 27 77 / 0.2);
+  --shadow-lg: 0 24px 60px -20px rgb(11 27 77 / 0.32);
+  --mint: #7df0d3; --mint-muted: #24386e;
+  --tint-sky: #d5eaff; --tint-mint: #c9f7e4; --tint-lemon: #fff2ad; --tint-lilac: #e6e0ff; --tint-coral: #ffe0d8;
 }
 
-/* The light theme keeps a navy navigation rail; the dark theme already has one. */
+/* The light theme has a cobalt navigation rail. */
 [data-theme="light"] .rail {
-  --sidebar: #0b2146; --ink: #f8fafc; --muted: #b3c3de; --line: #21406f; --elevated: #16335f; --control: #7f98c0;
-  --accent: #22d3ee; --accent-ink: #04121c; --accent-text: #67e8f9; --edge: transparent;
+  --sidebar: #1a36cf; --ink: #ffffff; --muted: #d6e0ff; --line: #3d59e6; --elevated: #2947de; --control: #9db0ff;
+  --accent: #7df0d3; --accent-ink: #0b1b4d; --accent-text: #7df0d3; --edge: transparent;
   color: var(--ink);
 }
 
@@ -124,6 +129,19 @@
   --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-danger-fill: var(--danger-fill);
+  --color-mint: var(--mint);
+  --color-mint-muted: var(--mint-muted);
+  --color-tint-sky: var(--tint-sky);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-lemon: var(--tint-lemon);
+  --color-tint-lilac: var(--tint-lilac);
+  --color-tint-coral: var(--tint-coral);
+  /* The same in both themes. */
+  --color-deep: #0b1b4d;
+  --color-cobalt: #1a36cf;
+  --color-aqua: #7df0d3;
+  --color-lemon: #ffe14d;
+  --color-on-band: #eaf4ff;
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
   --radius-control: 8px;

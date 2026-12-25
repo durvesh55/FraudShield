@@ -26,20 +26,20 @@ export default function Login() {
   });
   return (
     <div className="relative grid min-h-dvh bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="hidden flex-col justify-between gap-12 bg-[#0b2146] p-12 text-[#f8fafc] lg:flex xl:p-16">
-        <Link to="/" aria-label="FraudShield home" className="self-start" style={{ "--accent": "#22d3ee" } as CSSProperties}><Logo /></Link>
+      <aside className="hidden flex-col justify-between gap-12 bg-cobalt p-12 text-white lg:flex xl:p-16">
+        <Link to="/" aria-label="FraudShield home" className="self-start" style={{ "--accent": "#7df0d3" } as CSSProperties}><Logo /></Link>
         <div className="max-w-xl">
           <p className="font-display text-[clamp(2rem,3vw,2.75rem)] leading-[1.1] font-bold tracking-[-0.02em]">Detect. Investigate. Protect.</p>
-          <p className="mt-4 max-w-[52ch] text-section text-[#b6c5de]">Ten minutes of one account takeover, from the demo bank, with the score FraudShield gave each step.</p>
+          <p className="mt-4 max-w-[52ch] text-section text-on-band">Ten minutes of one account takeover, from the demo bank, with the score FraudShield gave each step.</p>
           <table className="mt-8 w-full text-left">
             <thead className="sr-only"><tr><th>Time</th><th>Event</th><th>Risk score</th></tr></thead>
             <tbody>{TAKEOVER.map((m) => (
               <tr key={m.time} className="border-t border-white/15 last:font-semibold">
-                <td className="num w-16 py-3 text-[#b6c5de]">{m.time}</td><td className="py-3">{m.title}</td><td className="num py-3 text-right">{m.level ? total(m) : "Not scored"}</td>
+                <td className="num w-16 py-3 text-on-band">{m.time}</td><td className="py-3">{m.title}</td><td className="num py-3 text-right">{m.level ? total(m) : "Not scored"}</td>
               </tr>))}</tbody>
           </table>
         </div>
-        <p className="text-meta text-[#b6c5de]">All data shown is synthetic.</p>
+        <p className="text-meta text-on-band">All data shown is synthetic.</p>
       </aside>
       <main className="flex flex-col px-5 py-8 sm:px-10 lg:py-10">
         <Link to="/" aria-label="FraudShield home" className="self-start lg:hidden"><Logo /></Link>
