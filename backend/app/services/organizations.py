@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import random
 import re
 import secrets
@@ -22,7 +23,7 @@ from app.services import audit
 from app.services.detection_config import ensure_rules
 from app.simulator.scenarios import PAYEES, Persona
 
-MAX_IMPORT = 10_000
+MAX_IMPORT, MAX_COLUMNS = 10_000, 50
 _SAMPLE_HOLDERS = ["Sample Customer One", "Sample Customer Two", "Sample Customer Three", "Sample Customer Four"]
 
 
@@ -60,7 +61,11 @@ def parse_accounts(text: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     try:
-        rows = list(csv.DictReader(io.StringIO(text.removeprefix("\ufeff"))))
+        reader = csv.DictReader(io.StringIO(text.removeprefix("\ufeff")))
+        # Every row becomes a dict with one entry per header column, so both limits must hold while reading.
+        if len(reader.fieldnames or []) > MAX_COLUMNS:
+            raise bad(f"The file has more than {MAX_COLUMNS} columns")
+        rows = list(itertools.islice(reader, MAX_IMPORT + 1))
     except csv.Error as exc:
         raise bad("The file is not a readable CSV") from exc
     if len(rows) > MAX_IMPORT:

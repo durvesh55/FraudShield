@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
@@ -65,8 +66,8 @@ export function Register() {
   );
 }
 
-/** Both emailed links end here. The token arrives after the # and is removed from the address bar at once. */
-function ChoosePassword({ title, intro, action, retry, onSubmit }: { title: string; intro: string; action: string; retry: ReactNode; onSubmit: (token: string, password: string) => Promise<void> }) {
+/** Every emailed link ends here. The token arrives after the # and is removed from the address bar at once. */
+function ChoosePassword({ title, intro, action, retry, onSubmit }: { title: string; intro: ReactNode | ((token: string) => ReactNode); action: string; retry: ReactNode; onSubmit: (token: string, password: string) => Promise<void> }) {
   const [token] = useState(() => window.location.hash.slice(1));
   const [error, setError] = useState<string | null>(null);
   const [dead, setDead] = useState(!token);
@@ -78,7 +79,7 @@ function ChoosePassword({ title, intro, action, retry, onSubmit }: { title: stri
   });
   if (dead) return <AccessLayout title="This link no longer works" intro="It has expired, was already used, or a newer one replaced it.">{retry}<Back /></AccessLayout>;
   return (
-    <AccessLayout title={title} intro={intro}>
+    <AccessLayout title={title} intro={typeof intro === "function" ? intro(token) : intro}>
       {error && <Problem>{error}</Problem>}
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         <Field label="New password" error={errors.password?.message} hint="At least 12 characters, mixing three of: lowercase, uppercase, digits, symbols">{(a) => <PasswordInput autoComplete="new-password" autoFocus {...a} {...register("password")} />}</Field>
@@ -101,4 +102,16 @@ export function ConfirmRegistration() {
   const navigate = useNavigate();
   return <ChoosePassword title="Choose your password" intro="Your organization is created as soon as you finish." action="Create organization" retry={<Again to="/register">Register again</Again>}
     onSubmit={async (token, password) => { adopt(await api.post<TokenResponse>("/auth/register/confirm", { token, password })); void navigate("/organizations"); }} />;
+}
+
+function Offer({ token }: { token: string }) {
+  const q = useQuery({ queryKey: ["invitation"], queryFn: () => api.post<{ organization_name: string; role_name: string; email: string }>("/auth/invitation", { token }), retry: false, staleTime: Infinity, gcTime: 0 });
+  if (q.error) return <>{errorText(q.error)}</>;
+  return q.data ? <>You are joining {q.data.organization_name} as {q.data.role_name}, with {q.data.email}.</> : <>Checking your invitation.</>;
+}
+export function AcceptInvitation() {
+  const { adopt } = useAuth();
+  const navigate = useNavigate();
+  return <ChoosePassword title="Accept your invitation" intro={(token) => <Offer token={token} />} action="Join" retry={<p className="mt-6 text-muted">Ask the person who invited you for a new invitation.</p>}
+    onSubmit={async (token, password) => { adopt(await api.post<TokenResponse>("/auth/invitation/accept", { token, password })); void navigate("/dashboard"); }} />;
 }

@@ -60,7 +60,13 @@ docker compose run --rm admin python scripts/manage.py create-org \
   --email head@example.com --full-name "First Admin"
 ```
 
-The command asks for the first admin's password. That person can then add everyone else under Users.
+The command asks for the first admin's password. That person can then invite everyone else under Users. Invitations need working email. Without it, add people from the server:
+
+```bash
+docker compose run --rm admin python scripts/manage.py add-user \
+  --slug example --admin-email head@example.com \
+  --email analyst@example.com --full-name "An Analyst" --role soc_analyst
+```
 
 FraudShield rejects events for accounts it does not know, so import the accounts next. An admin can do this on the Organization page, or an operator from the server. The CSV needs the columns `account_ref`, `holder_name` and `last4`, and may include `account_type`, `branch_city` and `opened_at` (YYYY-MM-DD).
 

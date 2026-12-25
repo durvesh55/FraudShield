@@ -48,6 +48,7 @@ flowchart LR
 | Password guessing | Argon2id, lockout after 5 attempts, limit per address, optional two-factor sign-in | People who leave two-factor off |
 | Taking over an account through password reset | Single-use emailed link; two-factor stays on; owner notified | A mailbox thief, where two-factor is off |
 | Posing as a bank when registering | Registration is closed by default in production | No check of the name when it is open |
+| Claiming or probing someone else's address by adding them as a user | Accounts exist only after the invited person opens an emailed link; the admin sees the same answer either way | Whoever controls the mailbox can accept |
 | Stolen refresh token | HttpOnly strict cookie, rotation, reuse ends the session | Works until the owner or thief next refreshes |
 | Forged access token | Fixed algorithm, issuer, audience and expiry | A leaked signing secret defeats this; rotate it |
 | **Changing data** | | |

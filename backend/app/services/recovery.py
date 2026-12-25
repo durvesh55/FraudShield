@@ -28,7 +28,7 @@ EMAILS_PER_HOUR = 3
 _FOOTER = "\n\nFraudShield sends this message only when someone asks for it on the website."
 
 
-def _link(path: str, token: str) -> str:
+def link(path: str, token: str) -> str:
     # The token sits in the fragment, which browsers never send to a server or in a Referer header.
     return f"{get_settings().public_url.rstrip('/')}{path}#{token}"
 
@@ -44,7 +44,7 @@ def require_mail() -> None:
                        code="mail_unavailable", status_code=409)
 
 
-async def _may_email(kind: str, email: str) -> bool:
+async def may_email(kind: str, email: str) -> bool:
     """Protects an address from being flooded. Refusals are silent: saying so would reveal earlier requests."""
     try:
         await rate_limit.hit(f"mail-{kind}", email.lower(), EMAILS_PER_HOUR, 3600)
@@ -54,7 +54,7 @@ async def _may_email(kind: str, email: str) -> bool:
 
 
 async def request_reset(email: str, client: ClientInfo) -> None:
-    if not await _may_email("reset", email):
+    if not await may_email("reset", email):
         return
     async with session_factory()() as db:
         user = await db.scalar(select(User).where(User.email == email))
@@ -73,7 +73,7 @@ async def request_reset(email: str, client: ClientInfo) -> None:
                                      RESET_TTL, owner=str(user.id))
         await mail.send(user.email, "Reset your FraudShield password",
                         f"Someone asked to reset the password for this address.\n\nChoose a new password here. The "
-                        f"link works once, for 30 minutes:\n{_link('/reset-password', token)}\n\nIf this was not "
+                        f"link works once, for 30 minutes:\n{link('/reset-password', token)}\n\nIf this was not "
                         f"you, ignore this message. Your password has not changed.{_FOOTER}")
 
 
@@ -110,7 +110,7 @@ async def notify(email: str, what: str) -> None:
 
 async def request_registration(organization: str, timezone: str, full_name: str, email: str) -> None:
     """Nothing typed into the form is repeated in the message, so it cannot be used to send text to strangers."""
-    if not await _may_email("register", email):
+    if not await may_email("register", email):
         return
     async with session_factory()() as db:
         exists = await db.scalar(select(User.id).where(User.email == email))
@@ -125,7 +125,7 @@ async def request_registration(organization: str, timezone: str, full_name: str,
                                  REGISTER_TTL, owner=email.lower())
     await mail.send(email, "Finish registering your organization with FraudShield",
                     f"Choose a password to create your organization. The link works once, for 24 hours:\n"
-                    f"{_link('/register/confirm', token)}\n\nIf you did not ask for this, ignore this message and "
+                    f"{link('/register/confirm', token)}\n\nIf you did not ask for this, ignore this message and "
                     f"nothing will be created.{_FOOTER}")
 
 

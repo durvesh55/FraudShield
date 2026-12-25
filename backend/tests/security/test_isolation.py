@@ -156,7 +156,8 @@ GUARDED = [
     ("GET", "/users", "users:read"), ("GET", "/simulator/runs", "simulator:run"),
     ("POST", "/transactions", "events:ingest"), ("POST", "/transactions/batch", "events:ingest"),
     ("POST", "/transactions/beneficiaries", "events:ingest"), ("POST", "/auth-events", "events:ingest"),
-    ("POST", "/users", "users:manage"), ("PATCH", f"/users/{X}", "users:manage"),
+    ("GET", "/users/invitations", "users:manage"), ("POST", "/users/invitations", "users:manage"),
+    ("POST", "/users/invitations/cancel", "users:manage"), ("PATCH", f"/users/{X}", "users:manage"),
     ("PATCH", "/organizations/current", "org:manage"), ("PATCH", "/detection-rules/FS-001", "rules:manage"),
     ("PUT", "/detection-rules/weights", "rules:manage"), ("POST", "/fraud/models/train", "ml:manage"),
     ("POST", f"/fraud/models/{X}/activate", "ml:manage"), ("POST", f"/alerts/{X}/assign", "alerts:write"),
@@ -184,7 +185,7 @@ async def test_every_route_needs_a_token(anon):
     """Walks the real route table, so a new endpoint without a guard fails this test."""
     public = {"/auth/login", "/auth/refresh", "/auth/logout", "/auth/switch-org", "/health/live", "/health/ready",
               "/auth/options", "/auth/login/code", "/auth/forgot-password", "/auth/reset-password", "/auth/register",
-              "/auth/register/confirm"}
+              "/auth/register/confirm", "/auth/invitation", "/auth/invitation/accept"}
     checked = 0
     for path, ops in app.openapi()["paths"].items():
         short = path.removeprefix(get_settings().api_prefix)

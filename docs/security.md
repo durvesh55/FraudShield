@@ -13,9 +13,11 @@ Reviewed 2026-12-25 against commit `43eba18`. The review was done by the same au
 | F-05 | A refused or high-risk payment taught the system to trust the attacker's device | Medium | Fixed |
 | F-06 | Parallel sign-in guesses got past the lockout | Medium | Fixed |
 | F-07 | A wildcard CORS origin was accepted together with credentials | Low | Fixed |
+| F-08 | Admins could create accounts for addresses they do not own, and learn which have accounts | Medium | Fixed |
+| F-09 | The account import checked its row limit only after building every row | Medium | Fixed |
 | D-01 | Pillow 13.0.0 can crash in a function FraudShield does not use | Low | Pending: no fixed release exists |
 
-No Critical or High findings. Every fix has a regression test in `backend/tests/security/test_hardening.py`. Twelve of its thirteen tests failed on the code from before the fixes; the other covers upload validation that already worked and had to keep working.
+No Critical or High findings. F-08 and F-09 were found by an automated review of commit `b3f5e60`; their tests are in `backend/tests/security/test_account_access.py`. The other fixes have regression tests in `backend/tests/security/test_hardening.py`. Twelve of its thirteen tests failed on the code from before the fixes; the other covers upload validation that already worked and had to keep working.
 
 ## Findings
 
@@ -96,6 +98,28 @@ No Critical or High findings. Every fix has a regression test in `backend/tests/
 - **Test result:** Passed.
 - **Status:** Fixed
 
+### F-08 Accounts created for other people's addresses
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/api/v1/admin.py`
+- **Description:** An admin created users directly and chose their first password. That was reasonable while an operator vetted every organization, but registration lets a stranger become an admin.
+- **Evidence:** By reading: `POST /users` created the account at once and answered 409 for an address already in use.
+- **Impact:** Someone could claim an address before its owner did, or test which addresses have accounts.
+- **Fix:** Admins send invitations instead. The account is created when the invited person opens the emailed link and chooses a password. The admin sees the same answer for every address outside their organization. Invitations expire after 3 days, can be cancelled, stop working if the inviter loses admin rights, and are limited per organization and per address.
+- **Test result:** Passed.
+- **Status:** Fixed
+
+### F-09 Import limit applied too late
+
+- **Severity:** Medium
+- **Affected file:** `backend/app/services/organizations.py`
+- **Description:** The whole CSV became a list of rows before the 10,000-row limit was checked, and the number of columns was not limited. Each row holds an entry for every column.
+- **Evidence:** By reading. It was not exploited.
+- **Impact:** An admin's 1.5 MB file with a very wide header and many short rows could use up the server's memory.
+- **Fix:** At most 50 columns, checked before any row is read; reading stops one row past the limit; parsing runs in a worker thread.
+- **Test result:** Passed: a 100,000-column file is refused with no rows read, and a 200,000-row file stops at row 10,001.
+- **Status:** Fixed
+
 ### D-01 Pillow ImageMath crash
 
 - **Severity:** Low here
@@ -169,7 +193,7 @@ Password reset, two-factor sign-in and organization registration were added late
 - Whoever controls a person's mailbox can reset their password, unless two-factor sign-in is on.
 - There are no machine credentials. A system that sends events signs in as a user, so give it an account of its own.
 - Anyone who knows an email address can lock that account for 15 minutes with five wrong passwords.
-- An organization admin adding a user learns whether an email address already has an account.
+- An address that already has an account cannot join a second organization by invitation. Its owner is told by email; the inviting admin is not.
 - Uploaded files are not scanned for malware. Treat downloads as untrusted.
 - A successful sign-in that scores as low risk makes a device familiar after a day, even if an attacker made it.
 - Rules look back from each event's own time. An event that arrives late does not change the score of events already assessed.
@@ -196,7 +220,7 @@ Password reset, two-factor sign-in and organization registration were added late
 | AI tools have restricted permissions | Not applicable |
 | Dependencies are scanned for vulnerabilities | Done; D-01 open |
 | Production configurations are hardened | Written; not run in containers |
-| Security regression tests have passed | Done: all 242 backend tests passed on 2026-12-25 |
+| Security regression tests have passed | Done: all 250 backend tests passed on 2026-12-25 |
 
 Before going live, also: commission an independent test, run the container stack once in staging, rehearse a restore from backup, and send logs to a system that alerts on them.
 

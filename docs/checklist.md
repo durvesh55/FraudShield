@@ -12,7 +12,7 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 - [x] 5. Incidents, evidence, audit log
 - [x] 6. Frontend connected to the backend, redesigned with 3D, light theme by default, and given a public home page on 2026-12-25
 - [x] 7. Machine learning and analytics
-- [x] 8. Reports, testing, hardening. Seven security findings fixed; see `docs/security.md`
+- [x] 8. Reports, testing, hardening. Nine security findings fixed; see `docs/security.md`
 - [x] 9. Deployment files and documentation. The containers and the CI workflow have never been run: Docker is not installed here and there is no git remote
 
 ## Next
@@ -21,9 +21,9 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 2. When the user adds a git remote and asks for a push, watch the first CI run.
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`.
 
-Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Local emails land in `backend/data/outbox`.
+Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Emailed invitations replaced direct user creation, which had become unsafe once strangers could register (F-08 in `docs/security.md`). Local emails land in `backend/data/outbox`.
 
-Not built, and worth offering: letting an organization require two-factor sign-in, email invitations for new users, passkeys, API keys for systems that send events, malware scanning of evidence.
+Not built, and worth offering: letting an organization require two-factor sign-in, passkeys, API keys for systems that send events, malware scanning of evidence.
 
 Work is committed locally on `main`. Nothing has been pushed.
 
@@ -31,10 +31,10 @@ Work is committed locally on `main`. Nothing has been pushed.
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 242 passed, 2026-12-25 |
+| Backend `pytest` | 250 passed, 2026-12-25 |
 | Backend `ruff` | Clean, 2026-12-25 |
 | Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
-| Browser tests | 18 passed, 2026-12-25 |
+| Browser tests | 19 passed, 2026-12-25 |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |

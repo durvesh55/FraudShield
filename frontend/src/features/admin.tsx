@@ -9,15 +9,16 @@ import { api } from "@/lib/api";
 import { dateOnly, label } from "@/lib/format";
 import { useAction, useGet } from "@/lib/hooks";
 import { password } from "@/lib/password";
-import type { Health, Me, Member, Organization, Role, RoleCode, Session, TokenResponse } from "@/lib/types";
+import type { Health, Invitation, Me, Member, Organization, Role, RoleCode, Session, TokenResponse } from "@/lib/types";
 import { ConfirmDialog, Dialog, DialogActions, Tabs } from "@/ui/overlays";
 import { Avatar, Badge, Button, Card, cx, Facts, Field, Input, PageHeader, Query, Select, Switch } from "@/ui/primitives";
 import { useUrlState } from "@/ui/table";
+import type { AuthOptions } from "./access-layout";
 import { AccountsCard } from "./accounts-card";
 import { Time } from "./shared";
 import { TwoFactorCard } from "./two-factor";
 
-const userSchema = z.object({ full_name: z.string().trim().min(2, "Enter the person's name"), email: z.email("Enter a valid email address"), role: z.string().min(1), password });
+const userSchema = z.object({ full_name: z.string().trim().min(2, "Enter the person's name"), email: z.email("Enter a valid email address"), role: z.string().min(1) });
 const PERMISSION_GROUPS = (p: string[]) => Object.entries(Object.groupBy(p, (x) => x.split(":")[0]!)).map(([k, v]) => `${label(k)} (${v!.map((x) => x.split(":")[1]).join(", ")})`);
 
 export function Users() {
@@ -32,36 +33,52 @@ export function Users() {
   const options = (roles.data ?? []).map((r) => ({ value: r.code, label: r.name }));
   return (
     <>
-      <PageHeader title="Users & Roles" description={manage ? "Changes take effect immediately, even for people who are signed in." : "People with access to this organization."} actions={manage && <Button variant="primary" onClick={() => setAdding(true)}><UserPlus className="size-4" aria-hidden />Add user</Button>} />
+      <PageHeader title="Users & Roles" description={manage ? "Changes take effect immediately, even for people who are signed in." : "People with access to this organization."} actions={manage && <Button variant="primary" onClick={() => setAdding(true)}><UserPlus className="size-4" aria-hidden />Invite user</Button>} />
       <Tabs label="Users and roles" value={url.get("tab") || "people"} onChange={(v) => url.set({ tab: v === "people" ? undefined : v })} tabs={[
-        { value: "people", label: "People", content: <Query q={members}>{(rows) => <Card flush><ul className="divide-y divide-line">{rows.map((m) => (
+        { value: "people", label: "People", content: <><Query q={members}>{(rows) => <Card flush><ul className="divide-y divide-line">{rows.map((m) => (
           <li key={m.id} className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5", !m.is_active && "bg-bg/40")}>
             <Avatar name={m.full_name} size="md" />
             <div className="min-w-44 flex-1"><p className="font-medium">{m.full_name}{m.id === me.id && <span className="ml-1.5 font-normal text-muted">(you)</span>}</p><p className="text-meta break-all text-muted">{m.email}</p></div>
             <p className="w-40 text-meta text-muted">{m.last_login_at ? <>Signed in <Time iso={m.last_login_at} ago /></> : "Never signed in"}</p>
             {!m.is_active && <Badge tone="warning">Deactivated</Badge>}
             {manage && m.id !== me.id ? <><Select aria-label={`Role for ${m.full_name}`} className="w-48" value={m.role} disabled={update.isPending || !m.is_active} onChange={(e) => update.mutate({ id: m.id, role: e.target.value as RoleCode })} options={options} /><Button size="sm" variant="ghost" className="w-24" onClick={() => (m.is_active ? setTarget(m) : update.mutate({ id: m.id, is_active: true }))}>{m.is_active ? "Deactivate" : "Reactivate"}</Button></> : <Badge>{m.role_name}</Badge>}
-          </li>))}</ul></Card>}</Query> },
+          </li>))}</ul></Card>}</Query>{manage && <Invitations roles={options} />}</> },
         { value: "roles", label: "Roles", content: <Query q={roles}>{(rs) => <Card title="What each role can do" description="Roles are built in. Permissions are enforced by the server on every request." flush><ul className="divide-y divide-line border-t border-line">{rs.map((r) => <li key={r.code} className="grid gap-2 px-5 py-4 md:grid-cols-[16rem_1fr] md:gap-6"><div><p className="font-medium">{r.name}</p><p className="mt-0.5 text-meta text-muted">{r.description}</p></div><p className="flex flex-wrap content-start gap-1.5">{PERMISSION_GROUPS(r.permissions).map((p) => <Badge key={p} className="whitespace-normal">{p}</Badge>)}</p></li>)}</ul></Card>}</Query> },
       ]} />
-      {adding && <AddUser roles={options} onClose={() => setAdding(false)} />}
+      {adding && <InviteUser roles={options} onClose={() => setAdding(false)} />}
       <ConfirmDialog open={!!target} onOpenChange={(o) => !o && setTarget(null)} title={`Deactivate ${target?.full_name}?`} description="They lose access to this organization right away. Their past work stays in the record, and you can reactivate them later." confirm="Deactivate" danger loading={update.isPending} onConfirm={() => target && update.mutate({ id: target.id, is_active: false })} />
     </>
   );
 }
-function AddUser({ roles, onClose }: { roles: { value: string; label: string }[]; onClose: () => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(userSchema), defaultValues: { full_name: "", email: "", role: "soc_analyst", password: "" } });
-  const create = useAction((v: z.infer<typeof userSchema>) => api.post<Member>("/users", v), { success: (m) => `${m.full_name} can now sign in`, onSuccess: onClose });
+function InviteUser({ roles, onClose }: { roles: { value: string; label: string }[]; onClose: () => void }) {
+  const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(userSchema), defaultValues: { full_name: "", email: "", role: "soc_analyst" } });
+  const invite = useAction((v: z.infer<typeof userSchema>) => api.post<Invitation>("/users/invitations", v), { success: (i) => `${i.email} invited`, onSuccess: onClose });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add user" description="Give the person their first password yourself, and ask them to change it in Settings and turn on two-factor sign-in.">
-      <form noValidate className="space-y-4" onSubmit={handleSubmit((v) => create.mutate(v))}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Invite user" description="They get an email with a link to choose their own password. The link works once, for 3 days.">
+      <form noValidate className="space-y-4" onSubmit={handleSubmit((v) => invite.mutate(v))}>
         <Field label="Full name" error={errors.full_name?.message}>{(p) => <Input {...p} autoComplete="off" {...register("full_name")} />}</Field>
         <Field label="Email" error={errors.email?.message}>{(p) => <Input {...p} type="email" autoComplete="off" {...register("email")} />}</Field>
         <Field label="Role">{(p) => <Select {...p} options={roles} {...register("role")} />}</Field>
-        <Field label="First password" error={errors.password?.message} hint="At least 12 characters">{(p) => <Input {...p} type="password" autoComplete="new-password" {...register("password")} />}</Field>
-        <DialogActions><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={create.isPending}>Add user</Button></DialogActions>
+        <DialogActions><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={invite.isPending}>Send invitation</Button></DialogActions>
       </form>
     </Dialog>
+  );
+}
+function Invitations({ roles }: { roles: { value: string; label: string }[] }) {
+  const q = useGet<Invitation[]>("/users/invitations");
+  const options = useGet<AuthOptions>("/auth/options");
+  const cancel = useAction((email: string) => api.post("/users/invitations/cancel", { email }), { success: "Invitation cancelled" });
+  if (!q.data?.length) return null;
+  return (
+    <Card title="Waiting to join" className="mt-4" flush description={options.data?.mail_to_folder ? "This server has no email set up. The links are saved in backend/data/outbox." : "Someone whose address already has a FraudShield account cannot accept. Invite them at another address."}>
+      <ul className="divide-y divide-line border-t border-line">{q.data.map((i) => (
+        <li key={i.email} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5">
+          <div className="min-w-44 flex-1"><p className="font-medium">{i.full_name}</p><p className="text-meta break-all text-muted">{i.email}</p></div>
+          <p className="text-meta text-muted">Expires {dateOnly(i.expires_at)}</p>
+          <Badge>{roles.find((r) => r.value === i.role)?.label ?? label(i.role)}</Badge>
+          <Button size="sm" variant="ghost" aria-label={`Cancel invitation for ${i.full_name}`} disabled={cancel.isPending} onClick={() => cancel.mutate(i.email)}>Cancel</Button>
+        </li>))}</ul>
+    </Card>
   );
 }
 

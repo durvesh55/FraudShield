@@ -7,6 +7,8 @@ from sqlalchemy import text
 
 from app.core import mfa
 from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.services import organizations
 from scripts import manage
 from tests.conftest import PASSWORD, Api, wait_for
 
@@ -243,3 +245,102 @@ def test_production_without_mail_offers_neither():
     s = Settings(_env_file=None, env="production", jwt_secret="x" * 40, encryption_key="y" * 40,
                  redis_url="redis://r:6379/0", cookie_secure=True)
     assert not s.mail_available and not s.registration_available
+
+
+# -- inviting people ---------------------------------------------------------------------------
+INVITE = {"email": "New@acme.example", "full_name": "New Person", "role": "viewer"}
+
+
+async def test_an_invited_person_chooses_their_own_password_and_the_link_works_once(http, anon, sign_in, acme):
+    admin = await sign_in(acme, "org_admin")
+    await admin.ok("POST", "/users/invitations", json=INVITE)
+    assert len(await admin.ok("GET", "/users")) == len(acme.users)  # no account exists yet
+    assert [i["email"] for i in await admin.ok("GET", "/users/invitations")] == [INVITE["email"]]
+    message = inbox()[0]
+    assert acme.email("org_admin") in message and "New Person" not in message
+    token = link_token(message)
+    info = await anon.ok("POST", "/auth/invitation", json={"token": token})
+    assert info["role_name"] == "Viewer" and info["email"] == INVITE["email"]
+    r = await http.post("/api/v1/auth/invitation/accept", json={"token": token, "password": NEW})
+    assert r.status_code == 201 and r.json()["user"]["role"] == "viewer"
+    assert r.json()["user"]["organization"]["id"] == str(acme.org_id)
+    assert (await login(http, "new@acme.example", NEW)).status_code == 200
+    assert await admin.ok("GET", "/users/invitations") == []
+    assert (await anon("POST", "/auth/invitation/accept", json={"token": token, "password": NEW})).status_code == 400
+    assert (await admin("POST", "/users/invitations", json=INVITE)).status_code == 409  # now a member
+    actions = {r["action"] for r in (await admin.ok("GET", "/audit-logs"))["items"]}
+    assert {"user.invited", "user.created"} <= actions
+    assert (await admin.ok("GET", "/audit-logs/verify-chain"))["valid"] is True
+
+
+async def test_inviting_does_not_reveal_or_touch_an_account_elsewhere(sign_in, acme, rival):
+    admin = await sign_in(acme, "org_admin")
+    seen = []
+    for email in (rival.email("viewer"), "ghost@nowhere.example"):
+        r = await admin("POST", "/users/invitations", json=INVITE | {"email": email})
+        seen.append((r.status_code, sorted(r.json())))
+    assert seen[0] == seen[1] and seen[0][0] == 202
+    assert len(await admin.ok("GET", "/users/invitations")) == 2  # listed alike too
+    to_member = next(m for m in inbox() if m.startswith(f"To: {rival.email('viewer')}"))
+    assert "#" not in to_member and "already has" in to_member
+    other = await sign_in(rival, "org_admin")
+    assert await other.ok("GET", "/users/invitations") == []
+
+
+async def test_accounts_cannot_be_created_for_others(sign_in, acme):
+    admin = await sign_in(acme, "org_admin")
+    assert (await admin("POST", "/users", json=INVITE | {"password": PASSWORD})).status_code == 405
+
+
+async def test_a_cancelled_invitation_is_refused(anon, sign_in, acme):
+    admin = await sign_in(acme, "org_admin")
+    await admin.ok("POST", "/users/invitations", json=INVITE)
+    await admin.ok("POST", "/users/invitations/cancel", json={"email": INVITE["email"]})
+    assert (await admin("POST", "/users/invitations/cancel", json={"email": INVITE["email"]})).status_code == 404
+    body = {"token": link_token(inbox()[0]), "password": NEW}
+    assert (await anon("POST", "/auth/invitation/accept", json=body)).json()["error"]["code"] == "link_expired"
+
+
+async def test_an_invitation_dies_with_the_inviters_rights(owner, anon, sign_in, acme):
+    admin = await sign_in(acme, "org_admin")
+    await admin.ok("POST", "/users/invitations", json=INVITE)
+    async with owner() as db:
+        db.info["org_id"] = acme.org_id
+        await db.execute(text("UPDATE user_roles SET is_active = false WHERE user_id = :u"),
+                         {"u": acme.users["org_admin"]})
+        await db.commit()
+    body = {"token": link_token(inbox()[0]), "password": NEW}
+    assert (await anon("POST", "/auth/invitation/accept", json=body)).status_code == 400
+
+
+async def test_invitations_are_limited_per_address_and_per_organization(sign_in, acme):
+    admin = await sign_in(acme, "org_admin")
+    codes = [(await admin("POST", "/users/invitations", json=INVITE)).status_code for _ in range(31)]
+    assert codes == [202] * 30 + [429]
+    assert len(inbox()) == 3
+
+
+async def test_the_operator_can_add_a_person_without_email(owner, http, acme):
+    async with owner() as db:
+        await manage.add_user(db, slug="acme", admin_email=acme.email("org_admin"), email="op@acme.example",
+                              full_name="Added Person", role="viewer", password=NEW)
+    r = await login(http, "op@acme.example", NEW)
+    assert r.status_code == 200 and r.json()["user"]["organization"]["id"] == str(acme.org_id)
+
+
+def test_import_limits_hold_while_the_file_is_read(monkeypatch):
+    built = 0
+
+    class Counting(organizations.csv.DictReader):
+        def __next__(self):
+            nonlocal built
+            built += 1
+            return super().__next__()
+
+    monkeypatch.setattr(organizations.csv, "DictReader", Counting)
+    with pytest.raises(AppError, match="columns"):
+        organizations.parse_accounts("a," * 100_000 + "a\n" + "x\n" * 100_000)
+    assert built == 0
+    with pytest.raises(AppError, match="at most"):
+        organizations.parse_accounts("account_ref\n" + "x\n" * 200_000)
+    assert built == organizations.MAX_IMPORT + 1
