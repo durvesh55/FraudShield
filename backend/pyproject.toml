@@ -24,6 +24,7 @@ dependencies = [
   "scikit-learn==1.10.0",
   "joblib==1.6.0",
   "reportlab==5.2.0",
+  "cryptography==51.0.1",
 ]
 
 [dependency-groups]

@@ -15,6 +15,15 @@ x-api-env: &api-env
   FS_DATABASE_URL: postgresql+asyncpg://fraudshield_app:${FS_APP_PASSWORD:?set FS_APP_PASSWORD in .env}@db:5432/fraudshield
   FS_REDIS_URL: redis://:${FS_REDIS_PASSWORD:?set FS_REDIS_PASSWORD in .env}@redis:6379/0
   FS_JWT_SECRET: ${FS_JWT_SECRET:?set FS_JWT_SECRET in .env}
+  FS_ENCRYPTION_KEY: ${FS_ENCRYPTION_KEY:?set FS_ENCRYPTION_KEY in .env}
+  FS_PUBLIC_URL: https://${FS_SITE_ADDRESS:-localhost}
+  FS_ALLOW_REGISTRATION: ${FS_ALLOW_REGISTRATION:-false}
+  FS_SMTP_HOST: ${FS_SMTP_HOST:-}
+  FS_SMTP_PORT: ${FS_SMTP_PORT:-587}
+  FS_SMTP_SECURITY: ${FS_SMTP_SECURITY:-starttls}
+  FS_SMTP_USERNAME: ${FS_SMTP_USERNAME:-}
+  FS_SMTP_PASSWORD: ${FS_SMTP_PASSWORD:-}
+  FS_MAIL_FROM: ${FS_MAIL_FROM:-FraudShield <no-reply@localhost>}
   FS_LOG_LEVEL: ${FS_LOG_LEVEL:-INFO}
 
 x-owner-env: &owner-env

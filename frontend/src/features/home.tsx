@@ -3,9 +3,12 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/app/auth";
 import { useTheme } from "@/app/theme";
-import { AccessTable, Facts, Faq, Features, h2, HeroStage, lead, Pipeline, Streams, wrap } from "@/features/home-sections";
+import { AccessTable, Facts, Faq, Features, h2, HeroStage, lead, Pipeline, wrap } from "@/features/home-sections";
+import type { AuthOptions } from "@/features/access-layout";
 import { TAKEOVER, total } from "@/features/takeover";
+import { Streams } from "@/ui/Streams";
 import { Logo } from "@/layout/AppShell";
+import { useGet } from "@/lib/hooks";
 import { Button, cx, IconButton, LEVEL_VAR, SeverityBadge } from "@/ui/primitives";
 
 const LINES: [score: number, name: string][] = [[80, "Critical"], [60, "High"], [30, "Medium"]];
@@ -87,10 +90,17 @@ const TRUST = [
   { icon: Users, title: "Access by role", text: "Admins, managers, analysts, auditors and viewers each see and change only what their role allows." },
 ];
 
-function Entry({ large, deep }: { large?: boolean; deep?: boolean }) {
+function Entry({ large, light }: { large?: boolean; light?: boolean }) {
   const { state } = useAuth();
   const inside = state.status === "in";
-  return <Button asChild variant={deep ? "deep" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
+  return <Button asChild variant={light ? "onBand" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
+}
+
+/** Shown only where the installation accepts new organizations. */
+function Register() {
+  const { state } = useAuth();
+  const options = useGet<AuthOptions>("/auth/options");
+  return state.status !== "in" && options.data?.registration ? <Button asChild variant="onBand" className="h-12 px-6 text-section"><Link to="/register">Register your organization</Link></Button> : null;
 }
 
 const SECTIONS = [["#how", "How it works"], ["#takeover", "See an attack"], ["#features", "Features"], ["#security", "Security"], ["#questions", "Questions"]] as const;
@@ -120,7 +130,8 @@ export default function Home() {
             <p className="rise mx-auto mt-6 max-w-[56ch] text-[1.1875rem] leading-relaxed text-mint-muted [animation-delay:80ms]">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
             <div className="rise mt-8 flex flex-wrap justify-center gap-3 [animation-delay:140ms]">
               <Entry large />
-              <Button asChild variant="onBand" className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>
+              <Register />
+              <Button asChild variant="ghost" className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>
             </div>
           </div>
           <div className="relative">
@@ -147,7 +158,8 @@ export default function Home() {
           <Features />
         </section>
 
-        <section id="security" className="relative isolate scroll-mt-16 overflow-hidden bg-cobalt py-20 text-white sm:py-28">
+        <section id="security" className="relative isolate scroll-mt-16 overflow-hidden bg-[image:var(--band)] py-20 text-white sm:py-28">
+          <Streams className="-z-1" />
           <div className={wrap}>
             <h2 className={h2}>Built for people who get audited</h2>
             <dl className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -162,10 +174,11 @@ export default function Home() {
           <Faq />
         </section>
 
-        <section className="relative isolate overflow-hidden bg-lemon text-deep">
+        <section className="relative isolate overflow-hidden bg-[image:var(--band)] text-white">
+          <Streams className="-z-1" />
           <div className={cx(wrap, "flex flex-wrap items-center justify-between gap-8 py-20")}>
-            <div><h2 className={h2}>Run the attack yourself</h2><p className="mt-4 max-w-[52ch] text-[1.0625rem]">Sign in, open the simulator, and play an account takeover through the live detection pipeline.</p></div>
-            <Entry large deep />
+            <div><h2 className={h2}>Run the attack yourself</h2><p className="mt-4 max-w-[52ch] text-[1.0625rem] text-on-band">Sign in, open the simulator, and play an account takeover through the live detection pipeline.</p></div>
+            <div className="flex flex-wrap gap-3"><Register /><Entry large light /></div>
           </div>
         </section>
       </main>

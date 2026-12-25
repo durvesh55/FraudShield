@@ -45,5 +45,10 @@ async def attempt_failed(key: str, attempt: int, max_failures: int, lock_minutes
     return True
 
 
+async def clear_lock(key: str) -> None:
+    """After the owner has proved control of the mailbox, an attacker's guesses must not keep them out."""
+    await get_redis().delete(f"fail:{key.lower()}", f"lock:{key.lower()}")
+
+
 async def clear_failures(key: str) -> None:
     await get_redis().delete(f"fail:{key.lower()}")

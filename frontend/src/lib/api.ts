@@ -83,7 +83,7 @@ export function refreshSession(): Promise<TokenResponse> {
 
 export async function request(path: string, o: Options = {}): Promise<Response> {
   let r = await send(path, o);
-  if (r.status === 401 && !["/auth/login", "/auth/refresh"].includes(path)) {
+  if (r.status === 401 && !["/auth/login", "/auth/login/code", "/auth/refresh"].includes(path)) {
     try {
       await refreshSession();
     } catch (e) {

@@ -3,22 +3,35 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Header, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Header, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.deps import Client, CurrentUser, DbSession, get_principal
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import Unauthorized
+from app.schemas.common import Message
 from app.schemas.identity import (
+    AuthOptionsOut,
     ChangePasswordIn,
+    ForgotPasswordIn,
     LoginIn,
     MeOut,
+    MfaChallengeOut,
+    MfaChangeIn,
+    MfaCodeIn,
+    MfaLoginIn,
+    MfaSetupOut,
+    NewPasswordIn,
+    PasswordIn,
     ProfileIn,
+    RecoveryCodesOut,
+    RegisterIn,
     SessionOut,
     SwitchOrgIn,
     TokenOut,
 )
-from app.services import audit
+from app.services import audit, recovery
 from app.services import auth as svc
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -39,9 +52,80 @@ def _set_cookies(response: Response, issued: svc.IssuedSession) -> TokenOut:
     return issued.body
 
 
-@router.post("/login", response_model=TokenOut)
+@router.get("/options", response_model=AuthOptionsOut)
+async def options():
+    """What this installation offers before sign-in, so the page never shows a link that cannot work."""
+    s = get_settings()
+    return AuthOptionsOut(password_reset=s.mail_available, registration=s.registration_available,
+                          mail_to_folder=s.mail_available and not s.smtp_host)
+
+
+@router.post("/login", response_model=TokenOut | MfaChallengeOut)
 async def login(body: LoginIn, response: Response, db: DbSession, client: Client):
-    return _set_cookies(response, await svc.login(db, body.email, body.password, client))
+    out = await svc.login(db, body.email, body.password, client)
+    return out if isinstance(out, MfaChallengeOut) else _set_cookies(response, out)
+
+
+@router.post("/login/code", response_model=TokenOut)
+async def login_code(body: MfaLoginIn, response: Response, db: DbSession, client: Client):
+    return _set_cookies(response, await svc.login_with_code(db, body.challenge, body.code, client))
+
+
+async def _limit_links(client: Client) -> None:
+    await rate_limit.hit("email-link", client.ip or "unknown", get_settings().login_rate_per_minute)
+
+
+@router.post("/forgot-password", response_model=Message, status_code=202)
+async def forgot_password(body: ForgotPasswordIn, client: Client, later: BackgroundTasks):
+    recovery.require_mail()
+    await _limit_links(client)
+    later.add_task(recovery.request_reset, body.email, client)
+    return Message(message="If that address has an account, a link is on its way")
+
+
+@router.post("/reset-password", status_code=204)
+async def reset_password(body: NewPasswordIn, db: DbSession, client: Client, later: BackgroundTasks):
+    await _limit_links(client)
+    email = await recovery.reset_password(db, body.token, body.password, client)
+    later.add_task(recovery.notify, email, "The password was reset")
+
+
+@router.post("/register", response_model=Message, status_code=202)
+async def register(body: RegisterIn, client: Client, later: BackgroundTasks):
+    recovery.require_registration()
+    await _limit_links(client)
+    later.add_task(recovery.request_registration, body.organization_name, body.timezone, body.full_name, body.email)
+    return Message(message="Check your email to finish")
+
+
+@router.post("/register/confirm", response_model=TokenOut, status_code=201)
+async def register_confirm(body: NewPasswordIn, response: Response, db: DbSession, client: Client):
+    recovery.require_registration()
+    await _limit_links(client)
+    return _set_cookies(response, await recovery.complete_registration(db, body.token, body.password, client))
+
+
+@router.post("/mfa/setup", response_model=MfaSetupOut)
+async def mfa_setup(body: PasswordIn, db: DbSession, who: CurrentUser):
+    return await svc.mfa_setup(db, who, body.password)
+
+
+@router.post("/mfa/enable", response_model=RecoveryCodesOut)
+async def mfa_enable(body: MfaCodeIn, db: DbSession, who: CurrentUser, later: BackgroundTasks):
+    codes = await svc.mfa_enable(db, who, body.code)
+    later.add_task(recovery.notify, who.user.email, "Two-factor sign-in was turned on")
+    return RecoveryCodesOut(recovery_codes=codes)
+
+
+@router.post("/mfa/disable", status_code=204)
+async def mfa_disable(body: MfaChangeIn, db: DbSession, who: CurrentUser, later: BackgroundTasks):
+    await svc.mfa_disable(db, who, body.password, body.code)
+    later.add_task(recovery.notify, who.user.email, "Two-factor sign-in was turned off")
+
+
+@router.post("/mfa/recovery-codes", response_model=RecoveryCodesOut)
+async def mfa_recovery_codes(body: MfaChangeIn, db: DbSession, who: CurrentUser):
+    return RecoveryCodesOut(recovery_codes=await svc.new_recovery_codes(db, who, body.password, body.code))
 
 
 @router.post("/refresh", response_model=TokenOut)

@@ -9,7 +9,7 @@ import { Button, Card, Facts, Mono, PageHeader, TextLink } from "@/ui/primitives
 import { ClearFilters, type Column, DataTable, FilterBar, FilterSelect, NoResults, SearchBox, useUrlState } from "@/ui/table";
 import { Time } from "./shared";
 
-const CATEGORIES = [["auth", "Sign-in and sessions"], ["user", "Users"], ["organization", "Organization"], ["rule", "Detection rules"], ["weights", "Scoring weights"], ["model", "Models"], ["alert", "Alerts"], ["incident", "Investigations"], ["evidence", "Evidence"], ["report", "Reports"], ["simulator", "Simulator"], ["transaction", "Transaction views"]].map(([value, l]) => ({ value: value!, label: l! }));
+const CATEGORIES = [["auth", "Sign-in and sessions"], ["user", "Users"], ["organization", "Organization"], ["accounts", "Customer accounts"], ["rule", "Detection rules"], ["weights", "Scoring weights"], ["model", "Models"], ["alert", "Alerts"], ["incident", "Investigations"], ["evidence", "Evidence"], ["report", "Reports"], ["simulator", "Simulator"], ["transaction", "Transaction views"]].map(([value, l]) => ({ value: value!, label: l! }));
 const FILTERS = ["q", "category", "range"];
 function target(r: AuditRow) {
   const text = (r.details.reference as string) ?? (r.details.email as string) ?? (r.target_type === "detection_rule" ? r.target_id : null);

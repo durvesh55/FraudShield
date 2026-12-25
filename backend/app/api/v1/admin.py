@@ -19,6 +19,8 @@ from app.repositories.listing import like, page_out, paginate
 from app.schemas.cases import AuditRow, ChainOut
 from app.schemas.common import PageOut
 from app.schemas.identity import (
+    AccountsImportIn,
+    AccountsImportOut,
     MemberCreate,
     MemberOut,
     MemberPatch,
@@ -30,6 +32,7 @@ from app.schemas.identity import (
 from app.services import alerts as alert_svc
 from app.services import audit
 from app.services import auth as auth_svc
+from app.services import organizations as org_svc
 
 users = APIRouter(prefix="/users", tags=["users"])
 organizations = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -133,6 +136,20 @@ async def update_org(body: OrganizationPatch, db: DbSession,
         await audit.by(db, who, "organization.updated", "organization", org.id, before=before, after=changes)
     await db.commit()
     return auth_svc.organization_out(org)
+
+
+@organizations.post("/accounts/import", response_model=AccountsImportOut)
+async def import_accounts(body: AccountsImportIn, db: DbSession,
+                          who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
+    added, present = await org_svc.add_accounts(db, who.org_id, org_svc.parse_accounts(body.csv))
+    await audit.by(db, who, "accounts.imported", "organization", who.org_id, added=added)
+    await db.commit()
+    return AccountsImportOut(added=added, already_present=present)
+
+
+@organizations.post("/accounts/samples", response_model=AccountsImportOut, status_code=201)
+async def add_sample_accounts(db: DbSession, who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
+    return AccountsImportOut(added=await org_svc.add_sample_accounts(db, who), already_present=0)
 
 
 @organizations.get("/memberships", response_model=list[MembershipOut])

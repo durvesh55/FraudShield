@@ -17,7 +17,7 @@ Update `docs/checklist.md` after each piece of work, not only at the end: sessio
 - From the master prompt: real functionality only (no fake buttons, dead links or hardcoded metrics), and never claim a test passed unless it ran.
 - Never commit secrets. Never print `backend/.env`.
 - 2026-12-25: the look should be professional, like an established enterprise vendor. No floating coins on the home or sign-in page.
-- 2026-12-25: use vibrant, refreshing colours (mint, cobalt, lemon and soft tints), not navy and grey.
+- 2026-12-25: use vibrant, refreshing colours (mint, cobalt and soft tints), not navy and grey. No yellow. The user likes the blue gradient band with flowing lines.
 - Commit locally; push only when the user asks.
 
 ## Run locally (Windows, no Docker)
@@ -40,4 +40,4 @@ Port 8000 belongs to the user's Splunk service. Leave it alone.
 
 ## Operator commands
 
-`backend/scripts/manage.py` creates organizations and imports accounts; `backend/scripts/seed_demo.py` creates the demo data. See `docs/deployment.md`.
+`backend/scripts/manage.py` creates organizations, imports accounts and resets two-factor sign-in; `backend/scripts/seed_demo.py` creates the demo data. See `docs/deployment.md`.

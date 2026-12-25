@@ -8,13 +8,15 @@ import { useTheme } from "@/app/theme";
 import { api } from "@/lib/api";
 import { dateOnly, label } from "@/lib/format";
 import { useAction, useGet } from "@/lib/hooks";
+import { password } from "@/lib/password";
 import type { Health, Me, Member, Organization, Role, RoleCode, Session, TokenResponse } from "@/lib/types";
 import { ConfirmDialog, Dialog, DialogActions, Tabs } from "@/ui/overlays";
 import { Avatar, Badge, Button, Card, cx, Facts, Field, Input, PageHeader, Query, Select, Switch } from "@/ui/primitives";
 import { useUrlState } from "@/ui/table";
+import { AccountsCard } from "./accounts-card";
 import { Time } from "./shared";
+import { TwoFactorCard } from "./two-factor";
 
-const password = z.string().min(12, "Use at least 12 characters").refine((p) => [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(p)).length >= 3, "Mix at least three of: lowercase, uppercase, digits, symbols");
 const userSchema = z.object({ full_name: z.string().trim().min(2, "Enter the person's name"), email: z.email("Enter a valid email address"), role: z.string().min(1), password });
 const PERMISSION_GROUPS = (p: string[]) => Object.entries(Object.groupBy(p, (x) => x.split(":")[0]!)).map(([k, v]) => `${label(k)} (${v!.map((x) => x.split(":")[1]).join(", ")})`);
 
@@ -51,7 +53,7 @@ function AddUser({ roles, onClose }: { roles: { value: string; label: string }[]
   const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(userSchema), defaultValues: { full_name: "", email: "", role: "soc_analyst", password: "" } });
   const create = useAction((v: z.infer<typeof userSchema>) => api.post<Member>("/users", v), { success: (m) => `${m.full_name} can now sign in`, onSuccess: onClose });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add user" description="FraudShield does not send email. Give the person their first password yourself and ask them to change it in Settings.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add user" description="Give the person their first password yourself, and ask them to change it in Settings and turn on two-factor sign-in.">
       <form noValidate className="space-y-4" onSubmit={handleSubmit((v) => create.mutate(v))}>
         <Field label="Full name" error={errors.full_name?.message}>{(p) => <Input {...p} autoComplete="off" {...register("full_name")} />}</Field>
         <Field label="Email" error={errors.email?.message}>{(p) => <Input {...p} type="email" autoComplete="off" {...register("email")} />}</Field>
@@ -92,6 +94,7 @@ function OrgForm({ o }: { o: Organization }) {
         <Card title="Profile"><Facts columns={1} items={[["Identifier", o.slug], ["Country", o.country], ["Currency", o.default_currency], ["Data", o.is_demo ? "Synthetic demonstration data" : "Live"]]} /></Card>
         <Card title="Your organizations"><ul className="space-y-3">{me.memberships.map((m) => <li key={m.organization_id} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate font-medium">{m.organization_name}</p><p className="text-meta text-muted">{m.role_name}</p></div>{m.organization_id === o.id ? <Badge tone="accent">Current</Badge> : <SwitchButton onSwitch={() => switchOrg(m.organization_id)} />}</li>)}</ul></Card>
       </div>
+      {manage && <AccountsCard />}
     </div>
   );
 }
@@ -126,6 +129,7 @@ export function SettingsPage() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Profile"><form className="space-y-4" onSubmit={(ev) => { ev.preventDefault(); saveName.mutate(undefined); }}><Field label="Full name">{(p) => <Input {...p} required minLength={2} maxLength={200} value={name} onChange={(ev) => setName(ev.target.value)} />}</Field><Facts items={[["Email", me.email], ["Role", me.role_name]]} /><div className="flex justify-end"><Button type="submit" variant="primary" disabled={!name.trim() || name.trim() === me.full_name} loading={saveName.isPending}>Save name</Button></div></form></Card>
         <Card title="Password" description="Changing it signs you out everywhere else"><form noValidate className="space-y-4" onSubmit={form.handleSubmit((v) => change.mutate(v))}><Field label="Current password" error={e.current_password?.message}>{(p) => <Input {...p} type="password" autoComplete="current-password" {...form.register("current_password")} />}</Field><Field label="New password" error={e.new_password?.message} hint="At least 12 characters">{(p) => <Input {...p} type="password" autoComplete="new-password" {...form.register("new_password")} />}</Field><Field label="Repeat new password" error={e.confirm?.message}>{(p) => <Input {...p} type="password" autoComplete="new-password" {...form.register("confirm")} />}</Field><div className="flex justify-end"><Button type="submit" variant="primary" loading={change.isPending}>Change password</Button></div></form></Card>
+        <TwoFactorCard />
         <Card title="Appearance"><div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-3">{(["dark", "light"] as const).map((t) => <label key={t} className={cx("cursor-pointer rounded-control border p-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent", theme === t ? "border-accent" : "border-line hover:border-control")}><span data-theme={t} className="mb-3 flex h-16 gap-1.5 overflow-hidden rounded-tag border border-line bg-bg p-1.5" aria-hidden><span className="w-1/4 rounded-[3px] bg-sidebar" /><span className="flex-1 space-y-1.5"><span className="block h-2 w-1/2 rounded-[3px] bg-accent" /><span className="block h-8 rounded-[3px] border border-line bg-surface" /></span></span><span className="flex items-center gap-2"><input type="radio" name="theme" className="size-4 accent-[var(--accent)]" checked={theme === t} onChange={() => setTheme(t)} />{label(t)}</span></label>)}</div></Card>
         <Card title="System health"><Query q={{ ...health, data: health.data }}>{(h) => <ul className="divide-y divide-line">{Object.entries(h.checks).map(([k, c]) => <li key={k} className="flex items-center justify-between py-2.5"><span>{label(k)}</span><span className="flex items-center gap-3"><span className="num text-meta text-muted">{c.latency_ms} ms</span><Badge tone={c.ok ? "success" : "critical"}>{c.ok ? "Working" : "Failing"}</Badge></span></li>)}</ul>}</Query></Card>
         <Card title="Active sessions" className="lg:col-span-2" flush><Query q={sessions}>{(rows) => <ul className="divide-y divide-line border-t border-line">{rows.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><div className="min-w-0"><p className="max-w-[60ch] truncate font-medium">{browser(s.user_agent)}</p><p className="text-meta text-muted">{s.ip_address}, signed in {dateOnly(s.signed_in_at)}, active <Time iso={s.last_active_at} ago /></p></div>{s.current ? <Badge tone="accent">This session</Badge> : <Button size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(s.id)}><LogOut className="size-3.5" aria-hidden />Sign out</Button>}</li>)}</ul>}</Query></Card>

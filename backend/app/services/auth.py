@@ -12,9 +12,9 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ClientInfo, Principal
-from app.core import rate_limit
+from app.core import mfa, one_time, rate_limit
 from app.core.config import get_settings
-from app.core.errors import AppError, Forbidden, Unauthorized
+from app.core.errors import AppError, Conflict, Forbidden, Unauthorized
 from app.core.logging import get_logger
 from app.core.permissions import permissions_for
 from app.core.redis import get_redis
@@ -29,13 +29,23 @@ from app.core.security import (
 )
 from app.db.base import utcnow
 from app.models import RefreshToken, User, UserRole
-from app.schemas.identity import MembershipOut, MeOut, OrganizationOut, OrgSettings, SessionOut, TokenOut
+from app.schemas.identity import (
+    MembershipOut,
+    MeOut,
+    MfaChallengeOut,
+    MfaSetupOut,
+    OrganizationOut,
+    OrgSettings,
+    SessionOut,
+    TokenOut,
+)
 from app.services import audit
 
 log = get_logger("fraudshield.auth")
 # Two tabs may refresh with the same cookie at once. Inside this window the loser gets a plain 401
 # and retries with the new cookie; outside it, reuse is treated as token theft.
 ROTATION_GRACE = timedelta(seconds=10)
+MFA_CHALLENGE_TTL, MFA_SETUP_TTL = 5 * 60, 10 * 60
 _BAD_LOGIN = "Incorrect email or password"
 
 
@@ -54,7 +64,7 @@ async def bind_context(db: AsyncSession, *, org_id: uuid.UUID | None, user_id: u
         {"org": str(org_id or ""), "usr": str(user_id or "")})
 
 
-async def _memberships(db: AsyncSession, user_id: uuid.UUID) -> list[UserRole]:
+async def active_memberships(db: AsyncSession, user_id: uuid.UUID) -> list[UserRole]:
     rows = await db.scalars(select(UserRole).where(UserRole.user_id == user_id, UserRole.is_active.is_(True))
                             .order_by(UserRole.last_used_at.desc().nulls_last(), UserRole.created_at))
     return list(rows)
@@ -75,11 +85,12 @@ def me_out(current: UserRole, memberships: list[UserRole]) -> MeOut:
         organization=organization_out(current.organization),
         memberships=[MembershipOut(organization_id=m.organization_id, organization_name=m.organization.name,
                                    role=m.role.code, role_name=m.role.name)
-                     for m in sorted(memberships, key=lambda m: m.organization.name)])
+                     for m in sorted(memberships, key=lambda m: m.organization.name)],
+        mfa_enabled=u.mfa_enabled_at is not None, recovery_codes_left=len(u.mfa_recovery_hashes))
 
 
 async def me(db: AsyncSession, who: Principal) -> MeOut:
-    return me_out(who.membership, await _memberships(db, who.user_id))
+    return me_out(who.membership, await active_memberships(db, who.user_id))
 
 
 async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
@@ -98,11 +109,11 @@ async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
     access, ttl = create_access_token(user_id=membership.user_id, org_id=membership.organization_id,
                                       role=membership.role.code, session_id=row.family_id)
     body = TokenOut(access_token=access, expires_in=ttl,
-                    user=me_out(membership, await _memberships(db, membership.user_id)))
+                    user=me_out(membership, await active_memberships(db, membership.user_id)))
     return IssuedSession(body, refresh, csrf)
 
 
-async def login(db: AsyncSession, email: str, password: str, client: ClientInfo) -> IssuedSession:
+async def login(db: AsyncSession, email: str, password: str, client: ClientInfo) -> IssuedSession | MfaChallengeOut:
     s = get_settings()
     await rate_limit.hit("login", client.ip or "unknown", s.login_rate_per_minute)
     attempt = await rate_limit.begin_attempt(email, s.login_failures_before_lockout, s.lockout_minutes,
@@ -114,7 +125,7 @@ async def login(db: AsyncSession, email: str, password: str, client: ClientInfo)
     memberships: list[UserRole] = []
     if user:
         await bind_context(db, org_id=None, user_id=user.id)
-        memberships = await _memberships(db, user.id)
+        memberships = await active_memberships(db, user.id)
 
     if not user or not password_ok or not user.is_active or not memberships:
         locked = await rate_limit.attempt_failed(email, attempt, s.login_failures_before_lockout,
@@ -129,17 +140,138 @@ async def login(db: AsyncSession, email: str, password: str, client: ClientInfo)
         raise Unauthorized(_BAD_LOGIN, code="invalid_credentials")
 
     await rate_limit.clear_failures(email)
+    if needs_rehash(user.password_hash):
+        user.password_hash = await asyncio.to_thread(hash_password, password)
+        await db.commit()
+    if user.mfa_enabled_at:
+        challenge = await one_time.issue("mfa", {"user": str(user.id), "since": user.password_changed_at.isoformat()},
+                                         MFA_CHALLENGE_TTL)
+        return MfaChallengeOut(challenge=challenge)
+    return await finish_login(db, user, client)
+
+
+async def finish_login(db: AsyncSession, user: User, client: ClientInfo, **details: object) -> IssuedSession:
+    """Issues the session once every step of sign-in has succeeded."""
+    await bind_context(db, org_id=None, user_id=user.id)
+    memberships = await active_memberships(db, user.id)
+    if not user.is_active or not memberships:
+        raise Unauthorized(_BAD_LOGIN, code="invalid_credentials")
     membership = memberships[0]
     await bind_context(db, org_id=membership.organization_id, user_id=user.id)
-    now = utcnow()
-    user.last_login_at = membership.last_used_at = now
-    if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(password)
+    user.last_login_at = membership.last_used_at = utcnow()
     issued = await _issue(db, membership, client)
     await audit.record(db, org_id=membership.organization_id, action="auth.login", actor_id=user.id,
-                       actor_email=user.email, client=client)
+                       actor_email=user.email, client=client, details=details)
     await db.commit()
     return issued
+
+
+async def _second_factor(db: AsyncSession, user_id: uuid.UUID, code: str) -> tuple[User, str | None]:
+    """Checks an authenticator or recovery code and marks it used. The row lock stops one code working twice."""
+    s = get_settings()
+    attempt = await rate_limit.begin_attempt(f"mfa:{user_id}", s.login_failures_before_lockout, s.lockout_minutes,
+                                             "Too many wrong codes. Try again later")
+    user = await db.scalar(select(User).where(User.id == user_id).with_for_update()
+                           .execution_options(populate_existing=True))
+    method, code = None, mfa.normalise(code)
+    if user and user.mfa_enabled_at and user.mfa_secret:
+        if len(code) == 6:
+            step = mfa.matching_step(mfa.decrypt(user.mfa_secret, user.id), code, user.mfa_last_step)
+            if step is not None:
+                user.mfa_last_step, method = step, "authenticator"
+        elif mfa.recovery_hash(code) in user.mfa_recovery_hashes:
+            used = mfa.recovery_hash(code)
+            user.mfa_recovery_hashes, method = [h for h in user.mfa_recovery_hashes if h != used], "recovery_code"
+    if method:
+        await rate_limit.clear_failures(f"mfa:{user_id}")
+    else:
+        await rate_limit.attempt_failed(f"mfa:{user_id}", attempt, s.login_failures_before_lockout,
+                                        s.lockout_minutes)
+    return user, method
+
+
+async def login_with_code(db: AsyncSession, challenge: str, code: str, client: ClientInfo) -> IssuedSession:
+    await rate_limit.hit("login", client.ip or "unknown", get_settings().login_rate_per_minute)
+    data = await one_time.peek("mfa", challenge)
+    expired = Unauthorized("Sign-in took too long. Enter your password again", code="challenge_expired")
+    if data is None:
+        raise expired
+    user, method = await _second_factor(db, uuid.UUID(data["user"]), code)
+    if user is None or not user.mfa_enabled_at or user.password_changed_at.isoformat() != data["since"]:
+        raise expired
+    if method is None:
+        await bind_context(db, org_id=None, user_id=user.id)
+        if memberships := await active_memberships(db, user.id):
+            await bind_context(db, org_id=memberships[0].organization_id, user_id=user.id)
+            await audit.record(db, org_id=memberships[0].organization_id, action="auth.mfa_failed",
+                               actor_id=user.id, actor_email=user.email, client=client)
+            await db.commit()
+        raise Unauthorized("That code is not right", code="invalid_code")
+    if await one_time.consume("mfa", challenge) is None:
+        raise expired
+    return await finish_login(db, user, client, second_factor=method)
+
+
+async def mfa_setup(db: AsyncSession, who: Principal, password: str) -> MfaSetupOut:
+    """Offers a new secret. Nothing changes until a code made from it is confirmed."""
+    if who.user.mfa_enabled_at:
+        raise Conflict("Two-factor sign-in is already on", code="mfa_already_on")
+    await confirm_password(db, who, password)
+    secret = mfa.new_secret()
+    await get_redis().set(f"mfa-setup:{who.user_id}", mfa.encrypt(secret, who.user_id), ex=MFA_SETUP_TTL)
+    return MfaSetupOut(secret=secret, uri=mfa.otpauth_uri(secret, who.user.email))
+
+
+async def mfa_enable(db: AsyncSession, who: Principal, code: str) -> list[str]:
+    pending = await get_redis().get(f"mfa-setup:{who.user_id}")
+    if pending is None:
+        raise AppError("Setup took too long. Start again", code="setup_expired")
+    step = mfa.matching_step(mfa.decrypt(pending, who.user_id), mfa.normalise(code), None)
+    if step is None:
+        raise AppError("That code is not right. Check that your phone's clock is set automatically",
+                       code="invalid_code")
+    user = await db.scalar(select(User).where(User.id == who.user_id).with_for_update()
+                           .execution_options(populate_existing=True))
+    if user.mfa_enabled_at:
+        raise Conflict("Two-factor sign-in is already on", code="mfa_already_on")
+    codes = mfa.new_recovery_codes()
+    user.mfa_secret, user.mfa_enabled_at, user.mfa_last_step = pending, utcnow(), step
+    user.mfa_recovery_hashes = [mfa.recovery_hash(c) for c in codes]
+    await audit.by(db, who, "auth.mfa_enabled", "user", who.user_id)
+    await db.commit()
+    await get_redis().delete(f"mfa-setup:{who.user_id}")
+    return codes
+
+
+async def _confirm_both(db: AsyncSession, who: Principal, password: str, code: str) -> User:
+    if not who.user.mfa_enabled_at:
+        raise Conflict("Two-factor sign-in is not on", code="mfa_off")
+    await confirm_password(db, who, password)
+    user, method = await _second_factor(db, who.user_id, code)
+    if method is None:
+        await audit.by(db, who, "auth.mfa_failed", "user", who.user_id)
+        await db.commit()
+        raise AppError("That code is not right", code="invalid_code")
+    return user
+
+
+async def mfa_disable(db: AsyncSession, who: Principal, password: str, code: str) -> None:
+    clear_mfa(await _confirm_both(db, who, password, code))
+    await audit.by(db, who, "auth.mfa_disabled", "user", who.user_id)
+    await db.commit()
+
+
+def clear_mfa(user: User) -> None:
+    user.mfa_secret = user.mfa_enabled_at = user.mfa_last_step = None
+    user.mfa_recovery_hashes = []
+
+
+async def new_recovery_codes(db: AsyncSession, who: Principal, password: str, code: str) -> list[str]:
+    user, codes = await _confirm_both(db, who, password, code), mfa.new_recovery_codes()
+    user.mfa_recovery_hashes = [mfa.recovery_hash(c) for c in codes]
+    await audit.by(db, who, "auth.recovery_codes_replaced", "user", who.user_id)
+    await db.commit()
+    return codes
 
 
 async def _load_refresh(db: AsyncSession, token: str | None, csrf: str | None) -> RefreshToken:
@@ -184,7 +316,7 @@ async def rotate(db: AsyncSession, token: str | None, csrf: str | None, client: 
         raise Unauthorized("Session expired", code="no_session")
 
     org_id = switch_to or row.organization_id
-    membership = next((m for m in await _memberships(db, row.user_id) if m.organization_id == org_id), None)
+    membership = next((m for m in await active_memberships(db, row.user_id) if m.organization_id == org_id), None)
     if membership is None or not membership.user.is_active:
         if switch_to:
             raise AppError("Organization not found", code="not_found", status_code=404)
@@ -214,7 +346,7 @@ async def logout(db: AsyncSession, token: str | None, csrf: str | None, who: Pri
     await db.commit()
 
 
-async def change_password(db: AsyncSession, who: Principal, current: str, new: str) -> IssuedSession:
+async def confirm_password(db: AsyncSession, who: Principal, current: str) -> None:
     # Same lockout as sign-in, but under its own key: a stolen token must not be able to lock the owner out.
     s, key = get_settings(), f"password-change:{who.user_id}"
     attempt = await rate_limit.begin_attempt(key, s.login_failures_before_lockout, s.lockout_minutes,
@@ -225,15 +357,23 @@ async def change_password(db: AsyncSession, who: Principal, current: str, new: s
         await db.commit()
         raise AppError("Current password is incorrect", code="invalid_credentials")
     await rate_limit.clear_failures(key)
+
+
+async def end_all_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
+    for family_id in await db.scalars(select(RefreshToken.family_id).distinct().where(
+            RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))):
+        await _deny_access(family_id)
+    await db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id,
+                                                RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+
+
+async def change_password(db: AsyncSession, who: Principal, current: str, new: str) -> IssuedSession:
+    await confirm_password(db, who, current)
     if current == new:
         raise AppError("Choose a password different from the current one", code="password_unchanged")
     who.user.password_hash = hash_password(new)
     who.user.password_changed_at = utcnow()
-    for family_id in await db.scalars(select(RefreshToken.family_id).distinct().where(
-            RefreshToken.user_id == who.user_id, RefreshToken.revoked_at.is_(None))):
-        await _deny_access(family_id)
-    await db.execute(update(RefreshToken).where(RefreshToken.user_id == who.user_id,
-                                                RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    await end_all_sessions(db, who.user_id)
     issued = await _issue(db, who.membership, who.client)
     await audit.by(db, who, "auth.password_changed", "user", who.user_id)
     await db.commit()

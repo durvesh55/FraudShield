@@ -1,0 +1,130 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { createHmac } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, PASSWORD, test } from "./helpers";
+
+const NEW = "Fresh-Passw0rd-77";
+/** The newest email to an address, saved by the test server. */
+async function link(to: string, path: string): Promise<string> {
+  const box = join(tmpdir(), "fraudshield-e2e", "outbox");
+  const find = () => { try { return readdirSync(box).sort().reverse().map((f) => readFileSync(join(box, f), "utf8")).find((m) => m.startsWith(`To: ${to}\n`) && m.includes(`${path}#`)); } catch { return undefined; } };
+  await expect.poll(find).toBeTruthy();
+  return find()!.match(/https?:\/\/\S+#\S+/)![0];
+}
+/** What an authenticator app does. `ahead` gives the next code, because each works once. */
+function code(secret: string, ahead = 0): string {
+  const bits = [...secret.replace(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead));
+  const h = createHmac("sha1", key).update(step).digest();
+  return String((h.readUInt32BE(h[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+const accessible = async (page: Page, name: string) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), name).toEqual([]);
+};
+async function enter(page: Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+test.use({ allowConsole: [/status of 40[019]/] });
+
+test("a new organization registers, adds sample accounts and can run the simulator", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Register your organization" }).first().click();
+  await accessible(page, "register");
+  await page.getByLabel("Organization name").fill("Harbour Test Bank");
+  await page.getByLabel("Your name").fill("Asha Verma");
+  await page.getByLabel("Work email").fill("asha@harbour.example");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  await page.goto(await link("asha@harbour.example", "/register/confirm"));
+  await expect(page).toHaveURL(/\/register\/confirm$/); // the token has left the address bar
+  await accessible(page, "choose password");
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Repeat new password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create organization" }).click();
+
+  await expect(page.getByRole("button", { name: "Organization: Harbour Test Bank" })).toBeVisible();
+  await accessible(page, "new organization");
+  await page.getByLabel("Accounts CSV file").setInputFiles({ name: "a.csv", mimeType: "text/csv", buffer: Buffer.from("account_ref,holder_name,last4\nHB-1,First Customer,1234\n") });
+  await expect(page.getByText("1 registered.")).toBeVisible();
+  await page.getByRole("button", { name: "Add sample accounts" }).click();
+  await expect(page.getByText("5 registered.")).toBeVisible();
+  await page.getByRole("link", { name: "Open the simulator" }).click();
+  await expect(page.getByLabel("Customer account")).toContainText("Sample Customer One");
+});
+
+test("a forgotten password is replaced through the emailed link, which works once", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await accessible(page, "forgot password");
+  await page.getByLabel("Email").fill("viewer@northwind.example");
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const url = await link("viewer@northwind.example", "/reset-password");
+  await page.goto(url);
+  await page.getByLabel("New password", { exact: true }).fill(NEW);
+  await page.getByLabel("Repeat new password").fill("something else");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("The passwords do not match")).toBeVisible();
+  await page.getByLabel("Repeat new password").fill(NEW);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Your password has changed.")).toBeVisible();
+  await enter(page, "viewer@northwind.example", NEW);
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+
+  await page.goto("about:blank");
+  await page.goto(url);
+  await page.getByLabel("New password", { exact: true }).fill(NEW);
+  await page.getByLabel("Repeat new password").fill(NEW);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
+});
+
+test("two-factor sign-in: set up, sign in with a code, then with a recovery code", async ({ page }) => {
+  const email = "auditor@northwind.example";
+  await page.goto("/login");
+  await enter(page, email, PASSWORD);
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Turn on" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Your password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  const secret = (await page.getByTestId("mfa-secret").textContent())!;
+  await accessible(page, "two-factor setup");
+  await dialog.getByLabel("Code from the app").fill(code(secret));
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(10);
+  const recovery = (await dialog.getByRole("listitem").first().textContent())!;
+  await dialog.getByRole("button", { name: "I have saved them" }).click();
+  await expect(page.getByText("10 of 10 recovery codes left.")).toBeVisible();
+
+  const signOut = async () => { await page.context().clearCookies(); await page.goto("/login"); await enter(page, email, PASSWORD); };
+  await signOut();
+  await expect(page.getByRole("heading", { name: "Two-factor sign-in" })).toBeVisible();
+  await accessible(page, "code step");
+  await page.getByLabel("Code").fill("000000");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("That code is not right.")).toBeVisible();
+  await page.getByLabel("Code").fill(code(secret, 1));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+
+  await signOut();
+  await page.getByRole("button", { name: "Use a recovery code" }).click();
+  await page.getByLabel("Recovery code").fill(recovery);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("9 of 10 recovery codes left.")).toBeVisible();
+  await page.getByRole("button", { name: "New recovery codes" }).click();
+  await expect(dialog.getByLabel("Authenticator or recovery code")).toBeVisible();
+});

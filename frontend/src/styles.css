@@ -50,7 +50,7 @@
   --shadow-lg: 0 24px 60px -16px rgb(0 0 0 / 0.65);
   /* Brand blocks. Red, orange and amber are reserved for risk, so none of these may be used for severity. */
   --mint: #0b4a46; --mint-muted: #bfeee2;
-  --tint-sky: #12305f; --tint-mint: #0b3f3a; --tint-lemon: #3d3810; --tint-lilac: #30286b; --tint-coral: #4a2622;
+  --tint-sky: #12305f; --tint-mint: #0b3f3a; --tint-lilac: #30286b; --tint-coral: #4a2622;
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -94,7 +94,7 @@
   --shadow-md: 0 8px 24px -10px rgb(11 27 77 / 0.2);
   --shadow-lg: 0 24px 60px -20px rgb(11 27 77 / 0.32);
   --mint: #7df0d3; --mint-muted: #24386e;
-  --tint-sky: #d5eaff; --tint-mint: #c9f7e4; --tint-lemon: #fff2ad; --tint-lilac: #e6e0ff; --tint-coral: #ffe0d8;
+  --tint-sky: #d5eaff; --tint-mint: #c9f7e4; --tint-lilac: #e6e0ff; --tint-coral: #ffe0d8;
 }
 
 /* The light theme has a cobalt navigation rail. */
@@ -133,14 +133,12 @@
   --color-mint-muted: var(--mint-muted);
   --color-tint-sky: var(--tint-sky);
   --color-tint-mint: var(--tint-mint);
-  --color-tint-lemon: var(--tint-lemon);
   --color-tint-lilac: var(--tint-lilac);
   --color-tint-coral: var(--tint-coral);
   /* The same in both themes. */
   --color-deep: #0b1b4d;
   --color-cobalt: #1a36cf;
   --color-aqua: #7df0d3;
-  --color-lemon: #ffe14d;
   --color-on-band: #eaf4ff;
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);

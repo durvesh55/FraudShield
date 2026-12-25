@@ -24,6 +24,7 @@ It has not been independently tested or used in production. Read [the security r
 - **Reports:** PDF and CSV exports.
 - **Simulator:** fraud scenarios to demonstrate and test with.
 - **Models:** optional anomaly detection beside the rules, never mixed into the score. See [ml/README.md](ml/README.md).
+- **Accounts:** two-factor sign-in with recovery codes, password reset by email, and organization registration.
 - **Roles:** Admin, Security Manager, SOC Analyst, Auditor and Viewer.
 
 ## Try it with Docker
@@ -63,6 +64,8 @@ cd frontend
 npm ci
 npm run dev                 # http://127.0.0.1:5173
 ```
+
+Without an email server, messages such as password reset links are saved in `backend/data/outbox`. After pulling changes, run `uv run alembic upgrade head` again.
 
 API documentation is at http://127.0.0.1:8010/api/v1/docs in development.
 
