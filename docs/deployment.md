@@ -1,0 +1,140 @@
+# Deployment guide
+
+This sets up FraudShield on one Linux server with Docker Compose. For a development machine, follow the [README](../README.md).
+
+> The containers have not been run yet, because Docker was not available during development. The parts were checked separately: the web app and its security policy behind Caddy, the database setup script, and the database backup and restore commands. Rehearse the whole installation in staging first, and read the known limits in [security.md](security.md).
+
+## What runs
+
+| Service | Purpose | Reachable from |
+|---|---|---|
+| `web` | Caddy: HTTPS, the web app, and `/api` | The internet, ports 80 and 443 |
+| `api` | FraudShield API, one process | `web` only |
+| `db` | PostgreSQL 17 | Internal network only |
+| `redis` | Rate limits, lockouts and signed-out sessions | Internal network only |
+| `migrate` | Updates the database, then stops | Internal network only |
+| `admin` | One-off operator commands | Started by hand |
+
+## Before you start
+
+- A Linux server with Docker Engine and the Compose plugin
+- A DNS name pointing to the server, for a public certificate
+- Ports 80 and 443 open, and no others besides your own SSH access
+- Encrypted disks for the Docker volumes and backups
+
+## Install
+
+1. Copy the settings file, and keep it readable only by you:
+
+   ```bash
+   cp .env.example .env && chmod 600 .env
+   ```
+
+2. Fill in `POSTGRES_PASSWORD`, `FS_OWNER_PASSWORD`, `FS_APP_PASSWORD`, `FS_REDIS_PASSWORD` and `FS_JWT_SECRET`. Generate each one separately with `openssl rand -hex 32`.
+
+3. Set `FS_SITE_ADDRESS` to your DNS name, for example `fraud.example.com`. Leave `FS_SEED_DEMO_PASSWORD` empty.
+
+4. Start it:
+
+   ```bash
+   docker compose up --build -d --wait
+   ```
+
+5. Check it. This should report the database and Redis as healthy:
+
+   ```bash
+   curl https://fraud.example.com/api/v1/health/ready
+   ```
+
+The database passwords take effect only when the database volume is first created. To change one later, change it in PostgreSQL with `ALTER ROLE` as well as in `.env`.
+
+## Create your organization
+
+```bash
+docker compose run --rm admin python scripts/manage.py create-org \
+  --name "Example Bank" --slug example --timezone Asia/Kolkata \
+  --email head@example.com --full-name "First Admin"
+```
+
+The command asks for the first admin's password. That person can then add everyone else under Users.
+
+FraudShield rejects events for accounts it does not know, so import the accounts next. The CSV needs the columns `account_ref`, `holder_name` and `last4`, and may include `account_type`, `branch_city` and `opened_at` (YYYY-MM-DD).
+
+```bash
+docker compose run --rm -v "$PWD/accounts.csv:/tmp/accounts.csv:ro" admin \
+  python scripts/manage.py import-accounts --slug example --email head@example.com /tmp/accounts.csv
+```
+
+Existing accounts are left alone. One bad row stops the whole import.
+
+## Send events
+
+There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
+
+| Endpoint | Sends |
+|---|---|
+| `POST /api/v1/transactions` | One payment |
+| `POST /api/v1/transactions/batch` | Several payments, up to 200 |
+| `POST /api/v1/transactions/beneficiaries` | A new payee |
+| `POST /api/v1/auth-events` | A sign-in, code check or password reset |
+
+Give every event a unique id, so sending it twice is harmless. Send events in the order they happened: a late event does not change scores already given. Never send one-time codes.
+
+Connect a real banking system only with that bank's written authorization.
+
+## Back up
+
+Back up the database, the evidence files and `.env` together. Evidence records are of no use without their files.
+
+```bash
+docker compose exec -T db pg_dump -U postgres -Fc fraudshield > fraudshield.dump
+docker compose run --rm -T --no-deps admin tar -C /data -cf - . > fraudshield-files.tar
+```
+
+To restore onto a new server, install with the same `.env`, then:
+
+```bash
+docker compose stop web api
+docker compose exec -T db pg_restore -U postgres -d fraudshield --clean --if-exists < fraudshield.dump
+docker compose run --rm -T --no-deps admin tar -C /data -xf - < fraudshield-files.tar
+docker compose up -d
+```
+
+Afterwards, open Audit Logs and choose **Verify integrity**, then verify a piece of evidence. Rehearse this before you need it.
+
+## Update
+
+Back up first, then:
+
+```bash
+git pull
+docker compose up --build -d --wait
+```
+
+Database changes are applied before the new API starts. There is a short interruption, and any simulator run in progress stops. To go back, restore the backup with the earlier version of the code.
+
+## Look after it
+
+- **Health:** monitor `/api/v1/health/ready`. It fails if the database, its schema version or Redis is not right.
+- **Logs:** `docker compose logs api` prints one JSON object per line. Each response carries an `X-Request-ID` that also appears in the log. Send logs to a system that alerts on them.
+- **Audit log:** save the latest hash from the integrity check outside the server regularly. That is the only way to notice that the newest entries were removed.
+- **Signing secret:** changing `FS_JWT_SECRET` ends every current access token. Browsers renew theirs on their own.
+- **Security updates:** rebuild monthly with `docker compose build --pull`.
+
+## Limits of this setup
+
+- Run one `api` process only. Simulator runs live inside it, so a second copy would not see them.
+- Never publish the `api` port. It trusts the client address passed on by Caddy.
+- Everything is on one server, so losing the server means an outage until you restore.
+- If a load balancer or CDN sits in front, every visitor appears to share its address, and sign-in limits apply to all of them together. Set Caddy's `trusted_proxies` to that service's addresses.
+
+## If something goes wrong
+
+| Symptom | Cause and fix |
+|---|---|
+| Compose says `set FS_… in .env` | That value is empty. Fill it in |
+| `migrate` fails with a password error | The volume was created with different passwords. Restore the old ones or use `ALTER ROLE` |
+| `api` stops at once, mentioning `FS_JWT_SECRET` | The secret is shorter than 32 characters |
+| No certificate | The DNS name does not reach this server, or port 80 is closed. See `docker compose logs web` |
+| Signing in works but does not last | The site was opened over plain HTTP. Use HTTPS |
+| Events are rejected as unknown accounts | Import the accounts first |
