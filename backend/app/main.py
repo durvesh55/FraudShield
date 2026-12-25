@@ -9,10 +9,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1 import admin, auth, cases, detection, events, health, reports, simulator
 from app.core.config import get_settings
-from app.core.errors import register_error_handlers
+from app.core.errors import body_too_large, register_error_handlers
 from app.core.logging import configure_logging, get_logger, request_id_ctx
 from app.core.redis import close_redis
 from app.db.session import dispose_engine
@@ -20,6 +21,8 @@ from app.simulator import runner
 
 log = get_logger("fraudshield.http")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
+MAX_BODY = 2 * 1024 * 1024  # the largest valid JSON request is a 200-event batch, well under 1 MB
+MULTIPART_OVERHEAD = 64 * 1024
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -36,6 +39,50 @@ async def lifespan(_: FastAPI):
     await runner.shutdown()
     await close_redis()
     await dispose_engine()
+
+
+class BodyLimitMiddleware:
+    """Stops reading a request body at its limit, whether or not the client declared a length."""
+
+    def __init__(self, app, upload_path: str) -> None:
+        self.app, self.upload_path = app, upload_path
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = MAX_BODY
+        if scope["path"].rstrip("/") == self.upload_path:
+            limit = get_settings().max_upload_mb * 1024 * 1024 + MULTIPART_OVERHEAD
+        declared = Request(scope).headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            await body_too_large()(scope, receive, send)
+            return
+        seen, started, refused = 0, False, False
+
+        async def limited_receive():
+            nonlocal seen, refused
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > limit:
+                refused = True
+                raise StarletteHTTPException(413, "The request body is too large")
+            return message
+
+        async def limited_send(message) -> None:
+            nonlocal started
+            if refused and not started:
+                return  # whatever the application made of the interruption is replaced below
+            started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, limited_send)
+        except StarletteHTTPException:
+            if not refused:
+                raise
+        if refused and not started:
+            await body_too_large()(scope, receive, send)
 
 
 class RequestContextMiddleware:
@@ -90,6 +137,7 @@ def create_app() -> FastAPI:
                   description="Fraud monitoring and security operations. Risk scores are triage indicators, "
                               "not calibrated fraud probabilities.")
     register_error_handlers(app)
+    app.add_middleware(BodyLimitMiddleware, upload_path=f"{prefix}/evidence")
     if s.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

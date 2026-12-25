@@ -62,6 +62,10 @@ def _envelope(status: int, code: str, message: str, details: Any = None) -> JSON
     )
 
 
+def body_too_large() -> JSONResponse:
+    return _envelope(413, "body_too_large", "The request is too large")
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:

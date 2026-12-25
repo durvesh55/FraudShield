@@ -3,10 +3,12 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import or_, select
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api.deps import DbSession, Paging, Principal, require
 from app.core.permissions import P
@@ -148,7 +150,7 @@ async def add_note(incident_id: uuid.UUID, body: s.NoteIn, db: DbSession, who: W
 
 @incidents.get("/{incident_id}/timeline", response_model=list[s.TimelineEntry])
 async def incident_timeline(incident_id: uuid.UUID, db: DbSession, who: ReadCases):
-    return await incident_svc.timeline(db, incident_id)
+    return await incident_svc.timeline(db, who, incident_id)
 
 
 @incidents.post("/{incident_id}/resolve", response_model=s.IncidentDetail)
@@ -180,11 +182,31 @@ def evidence_svc_out(found: tuple[Evidence, str]) -> s.EvidenceOut:
     return incident_svc.evidence_out(*found)
 
 
-@evidence.post("", response_model=s.EvidenceOut, status_code=201)
-async def upload_evidence(db: DbSession, who: WriteEvidence, incident_id: Annotated[uuid.UUID, Form()],
-                          file: Annotated[UploadFile, File()],
-                          description: Annotated[str, Form(max_length=500)] = ""):
-    return evidence_svc_out(await evidence_svc.upload(db, who, incident_id, file, description))
+class UploadIn(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+
+    incident_id: uuid.UUID
+    file: StarletteUploadFile
+    description: str = Field(default="", max_length=500)
+
+
+UPLOAD_SCHEMA = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+    "type": "object", "required": ["incident_id", "file"], "properties": {
+        "incident_id": {"type": "string", "format": "uuid"}, "file": {"type": "string", "format": "binary"},
+        "description": {"type": "string", "maxLength": 500}}}}}}}
+
+
+@evidence.post("", response_model=s.EvidenceOut, status_code=201, openapi_extra=UPLOAD_SCHEMA)
+async def upload_evidence(request: Request, db: DbSession, who: WriteEvidence):
+    # The form is read here, not declared as a parameter: FastAPI would parse the whole body, and spool it
+    # to disk, before checking who is asking.
+    await db.commit()  # and no database connection is held while a slow client uploads
+    async with request.form(max_files=1, max_fields=5) as form:
+        try:
+            body = UploadIn.model_validate(dict(form))
+        except ValidationError as exc:
+            raise RequestValidationError(exc.errors(include_url=False)) from exc
+        return evidence_svc_out(await evidence_svc.upload(db, who, body.incident_id, body.file, body.description))
 
 
 @evidence.get("/{evidence_id}", response_model=s.EvidenceOut)

@@ -129,7 +129,7 @@ async def test_sessions_can_be_listed_and_revoked(http, acme):
 def _forge(acme, secret=None, algorithm="HS256", **claims):
     s, now = get_settings(), int(time.time())
     payload = {"sub": str(acme.users["org_admin"]), "org": str(acme.org_id), "role": "org_admin",
-               "iss": s.jwt_issuer, "aud": s.jwt_audience, "iat": now, "exp": now + 600, "jti": "x", "typ": "access"}
+               "iss": s.jwt_issuer, "aud": s.jwt_audience, "iat": now, "exp": now + 600, "sid": "s", "jti": "x", "typ": "access"}
     return jwt.encode(payload | claims, secret if secret is not None else s.jwt_secret, algorithm=algorithm)
 
 
