@@ -13,32 +13,37 @@ async def hit(bucket: str, key: str, limit: int, window_seconds: int = 60) -> No
     r = get_redis()
     window = int(time.time() // window_seconds)
     rk = f"rl:{bucket}:{key}:{window}"
-    count = await r.incr(rk)
-    if count == 1:
-        await r.expire(rk, window_seconds + 5)
+    async with r.pipeline(transaction=True) as pipe:  # one step, so a counter can never outlive its window
+        count, _ = await pipe.incr(rk).expire(rk, window_seconds + 5).execute()
     if count > limit:
         retry = window_seconds - int(time.time() % window_seconds)
         raise TooManyRequests("Too many requests, slow down", details={"retry_after": retry})
 
 
-async def is_locked(email: str) -> int:
-    ttl = await get_redis().ttl(f"lock:{email.lower()}")
-    return max(ttl, 0)
+async def begin_attempt(key: str, max_failures: int, lock_minutes: int, message: str) -> int:
+    """Count a password attempt BEFORE the password is checked, so parallel guesses cannot outrun the lock.
+
+    Returns the attempt number; raises 429 when the key is locked or its attempts are used up.
+    """
+    r, key = get_redis(), key.lower()
+    wait = await r.ttl(f"lock:{key}")
+    if wait <= 0:
+        async with r.pipeline(transaction=True) as pipe:
+            n, _ = await pipe.incr(f"fail:{key}").expire(f"fail:{key}", lock_minutes * 60, nx=True).execute()
+        if n <= max_failures:
+            return n
+        wait = max(1, await r.ttl(f"fail:{key}"))
+    raise TooManyRequests(message, code="account_locked", details={"retry_after": wait})
 
 
-async def register_failure(email: str, max_failures: int, lock_minutes: int) -> bool:
-    """Record a failed login; returns True if the account is now locked."""
-    r = get_redis()
-    key = f"fail:{email.lower()}"
-    n = await r.incr(key)
-    if n == 1:
-        await r.expire(key, lock_minutes * 60)
-    if n >= max_failures:
-        await r.set(f"lock:{email.lower()}", "1", ex=lock_minutes * 60)
-        await r.delete(key)
-        return True
-    return False
+async def attempt_failed(key: str, attempt: int, max_failures: int, lock_minutes: int) -> bool:
+    """Lock the key after the last allowed attempt. The counter is left to expire: deleting it here
+    would hand a fresh set of attempts to requests that passed the lock check a moment earlier."""
+    if attempt < max_failures:
+        return False
+    await get_redis().set(f"lock:{key.lower()}", "1", ex=lock_minutes * 60)
+    return True
 
 
-async def clear_failures(email: str) -> None:
-    await get_redis().delete(f"fail:{email.lower()}")
+async def clear_failures(key: str) -> None:
+    await get_redis().delete(f"fail:{key.lower()}")

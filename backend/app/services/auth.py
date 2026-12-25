@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from dataclasses import dataclass
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ClientInfo, Principal
 from app.core import rate_limit
 from app.core.config import get_settings
-from app.core.errors import AppError, Forbidden, TooManyRequests, Unauthorized
+from app.core.errors import AppError, Forbidden, Unauthorized
 from app.core.logging import get_logger
 from app.core.permissions import permissions_for
 from app.core.redis import get_redis
@@ -95,7 +96,7 @@ async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
     if replaces:
         replaces.revoked_at, replaces.replaced_by_id = utcnow(), row.id
     access, ttl = create_access_token(user_id=membership.user_id, org_id=membership.organization_id,
-                                      role=membership.role.code)
+                                      role=membership.role.code, session_id=row.family_id)
     body = TokenOut(access_token=access, expires_in=ttl,
                     user=me_out(membership, await _memberships(db, membership.user_id)))
     return IssuedSession(body, refresh, csrf)
@@ -104,19 +105,20 @@ async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
 async def login(db: AsyncSession, email: str, password: str, client: ClientInfo) -> IssuedSession:
     s = get_settings()
     await rate_limit.hit("login", client.ip or "unknown", s.login_rate_per_minute)
-    if wait := await rate_limit.is_locked(email):
-        raise TooManyRequests("Account temporarily locked after repeated failed sign-ins",
-                              code="account_locked", details={"retry_after": wait})
+    attempt = await rate_limit.begin_attempt(email, s.login_failures_before_lockout, s.lockout_minutes,
+                                             "Account temporarily locked after repeated failed sign-ins")
 
     user = await db.scalar(select(User).where(User.email == email))
-    password_ok = verify_password(password, user.password_hash if user else None)
+    # Argon2 is slow on purpose; a worker thread keeps other requests moving meanwhile.
+    password_ok = await asyncio.to_thread(verify_password, password, user.password_hash if user else None)
     memberships: list[UserRole] = []
     if user:
         await bind_context(db, org_id=None, user_id=user.id)
         memberships = await _memberships(db, user.id)
 
     if not user or not password_ok or not user.is_active or not memberships:
-        locked = await rate_limit.register_failure(email, s.login_failures_before_lockout, s.lockout_minutes)
+        locked = await rate_limit.attempt_failed(email, attempt, s.login_failures_before_lockout,
+                                                 s.lockout_minutes)
         log.warning("login failed", extra={"fields": {"ip": client.ip, "locked": locked}})
         if user and memberships:
             org_id = memberships[0].organization_id
@@ -152,7 +154,13 @@ async def _load_refresh(db: AsyncSession, token: str | None, csrf: str | None) -
     return row
 
 
+async def _deny_access(family_id: uuid.UUID) -> None:
+    """Refuse access tokens already issued to a session; they would otherwise work until they expire."""
+    await get_redis().set(f"deny:sid:{family_id}", "1", ex=get_settings().access_token_ttl_minutes * 60 + 5)
+
+
 async def _revoke_family(db: AsyncSession, family_id: uuid.UUID) -> None:
+    await _deny_access(family_id)
     await db.execute(update(RefreshToken).where(RefreshToken.family_id == family_id,
                                                 RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
 
@@ -207,12 +215,23 @@ async def logout(db: AsyncSession, token: str | None, csrf: str | None, who: Pri
 
 
 async def change_password(db: AsyncSession, who: Principal, current: str, new: str) -> IssuedSession:
-    if not verify_password(current, who.user.password_hash):
+    # Same lockout as sign-in, but under its own key: a stolen token must not be able to lock the owner out.
+    s, key = get_settings(), f"password-change:{who.user_id}"
+    attempt = await rate_limit.begin_attempt(key, s.login_failures_before_lockout, s.lockout_minutes,
+                                             "Too many wrong passwords. Try again later")
+    if not await asyncio.to_thread(verify_password, current, who.user.password_hash):
+        locked = await rate_limit.attempt_failed(key, attempt, s.login_failures_before_lockout, s.lockout_minutes)
+        await audit.by(db, who, "auth.password_change_failed", "user", who.user_id, locked=locked)
+        await db.commit()
         raise AppError("Current password is incorrect", code="invalid_credentials")
+    await rate_limit.clear_failures(key)
     if current == new:
         raise AppError("Choose a password different from the current one", code="password_unchanged")
     who.user.password_hash = hash_password(new)
     who.user.password_changed_at = utcnow()
+    for family_id in await db.scalars(select(RefreshToken.family_id).distinct().where(
+            RefreshToken.user_id == who.user_id, RefreshToken.revoked_at.is_(None))):
+        await _deny_access(family_id)
     await db.execute(update(RefreshToken).where(RefreshToken.user_id == who.user_id,
                                                 RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
     issued = await _issue(db, who.membership, who.client)

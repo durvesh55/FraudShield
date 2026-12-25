@@ -80,7 +80,7 @@ async def get_principal(
     except (jwt.PyJWTError, ValueError, KeyError) as exc:
         raise Unauthorized("Invalid or expired access token", code="invalid_token") from exc
 
-    if await get_redis().exists(f"deny:{claims['jti']}"):
+    if await get_redis().exists(f"deny:{claims['jti']}", f"deny:sid:{claims['sid']}"):
         raise Unauthorized("Session has been signed out", code="invalid_token")
 
     db.info["org_id"], db.info["user_id"] = org_id, user_id

@@ -159,7 +159,7 @@ class Ingestor:
         log.result_id = row.id
         await self.db.flush()
 
-        new_device, new_ip = await self._observe(account, e.device_id, ip, now, True, prov)
+        new_device, new_ip = await self._observe(account, e.device_id, ip, now, False, prov)
         ctx = EventContext(
             kind="transaction", occurred_at=now, local_hour=self._local_hour(now), baseline=baseline,
             amount=float(e.amount), currency=e.currency,
@@ -170,7 +170,12 @@ class Ingestor:
             is_new_device=new_device, is_new_ip=new_ip, device_id=e.device_id, ip_address=ip,
             failed_auth=await facts.failed_auth_counts(self.db, account.id, now, self.rules),
             hours_since_password_reset=await facts.hours_since_reset(self.db, account.id, now))
-        return await self._assess(ctx, account, row.id, e.external_event_id, prov)
+        out = await self._assess(ctx, account, row.id, e.external_event_id, prov)
+        # Learn a device only from a payment that went through and looked acceptable. Otherwise a refused
+        # probe, or the theft itself, would make the attacker's device familiar a day later.
+        if e.status == "completed" and out.risk_level in ("LOW", "MEDIUM"):
+            await self._observe(account, e.device_id, ip, now, True, prov)
+        return out
 
     async def auth_event(self, e: AuthEventIn, prov: Provenance = REAL) -> IngestOut:
         log, dup = await self._claim("auth_event", e, e.external_event_id, prov)

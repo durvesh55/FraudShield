@@ -51,12 +51,13 @@ def validate_password_strength(password: str) -> None:
         raise ValueError("Password must mix at least three of: lowercase, uppercase, digits, symbols")
 
 
-def create_access_token(*, user_id: uuid.UUID, org_id: uuid.UUID, role: str) -> tuple[str, int]:
+def create_access_token(*, user_id: uuid.UUID, org_id: uuid.UUID, role: str,
+                        session_id: uuid.UUID) -> tuple[str, int]:
     s = get_settings()
     now = datetime.now(UTC)
     ttl = s.access_token_ttl_minutes * 60
     claims: dict[str, Any] = {
-        "sub": str(user_id), "org": str(org_id), "role": role,
+        "sub": str(user_id), "org": str(org_id), "role": role, "sid": str(session_id),
         "iss": s.jwt_issuer, "aud": s.jwt_audience,
         "iat": int(now.timestamp()), "nbf": int(now.timestamp()),
         "exp": int((now + timedelta(seconds=ttl)).timestamp()),
@@ -68,7 +69,7 @@ def create_access_token(*, user_id: uuid.UUID, org_id: uuid.UUID, role: str) -> 
 def decode_access_token(token: str) -> dict[str, Any]:
     s = get_settings()
     claims = jwt.decode(token, s.jwt_secret, algorithms=["HS256"], audience=s.jwt_audience,
-                        issuer=s.jwt_issuer, options={"require": ["exp", "sub", "org", "jti"]})
+                        issuer=s.jwt_issuer, options={"require": ["exp", "iat", "sub", "org", "jti", "sid"]})
     if claims.get("typ") != "access":
         raise jwt.InvalidTokenError("wrong token type")
     return claims

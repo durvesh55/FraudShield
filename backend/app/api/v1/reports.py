@@ -39,7 +39,7 @@ async def _log(db, who: Principal, fmt: str, report: str, target: str | None = N
 async def incident_report_pdf(incident_id: uuid.UUID, db: DbSession, who: Export):
     d = await incident_svc.detail(db, who, incident_id)
     events = await alert_svc.linked_events(db, [a.id for a in d.alerts])
-    timeline = await incident_svc.timeline(db, incident_id)
+    timeline = await incident_svc.timeline(db, who, incident_id)
     pdf = await asyncio.to_thread(incident_pdf.render, auth_svc.organization_out(who.organization), d, events,
                                   timeline, who.user.full_name, utcnow())
     await _log(db, who, "pdf", "incident", "incident", d.id, reference=d.reference)
@@ -50,7 +50,7 @@ async def incident_report_pdf(incident_id: uuid.UUID, db: DbSession, who: Export
 async def incident_report_csv(incident_id: uuid.UUID, db: DbSession, who: Export):
     d = await incident_svc.detail(db, who, incident_id)
     body = csv_export.render(["incident", "time", "type", "event", "detail", "who"], (
-        [d.reference, t.at, t.kind, t.title, t.detail, t.actor] for t in await incident_svc.timeline(db, d.id)))
+        [d.reference, t.at, t.kind, t.title, t.detail, t.actor] for t in await incident_svc.timeline(db, who, d.id)))
     await _log(db, who, "csv", "incident", "incident", d.id, reference=d.reference)
     return _file(body, "text/csv; charset=utf-8", f"{d.reference}-timeline.csv")
 

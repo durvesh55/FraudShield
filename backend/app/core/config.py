@@ -70,6 +70,9 @@ class Settings(BaseSettings):
                 raise ValueError("In-memory Redis is not allowed in production")
             if not self.cookie_secure:
                 raise ValueError("FS_COOKIE_SECURE must be true in production")
+        if "*" in self.cors_origins:
+            # With credentials allowed, a wildcard lets any website read responses as the signed-in user.
+            raise ValueError("FS_CORS_ORIGINS must list exact origins; '*' is not accepted")
         return self
 
 

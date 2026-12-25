@@ -260,7 +260,7 @@ def _describe(entry: AuditLog) -> str | None:
     return d.get("alert") or d.get("resolution") or d.get("format")
 
 
-async def timeline(db: AsyncSession, incident_id: uuid.UUID) -> list[TimelineEntry]:
+async def timeline(db: AsyncSession, who: Principal, incident_id: uuid.UUID) -> list[TimelineEntry]:
     """Banking events and analyst actions on one axis."""
     from app.detection.rules.catalog import format_money
 
@@ -281,5 +281,6 @@ async def timeline(db: AsyncSession, incident_id: uuid.UUID) -> list[TimelineEnt
     entries = await db.scalars(select(AuditLog).where(AuditLog.target_type == "incident",
                                                       AuditLog.target_id == str(i.id)).order_by(AuditLog.seq))
     out += [TimelineEntry(at=r.created_at, kind="action", title=_AUDIT_TITLES.get(r.action, r.action),
-                          detail=_describe(r), actor=r.actor_email) for r in entries]
+                          detail=_describe(r), actor=r.actor_email) for r in entries
+            if "evidence:read" in who.permissions or not r.action.startswith("evidence.")]
     return sorted(out, key=lambda t: t.at)
