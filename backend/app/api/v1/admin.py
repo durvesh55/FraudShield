@@ -48,7 +48,8 @@ ReadAudit = Annotated[Principal, Depends(require(P.AUDIT_READ))]
 
 def _member(m: UserRole) -> MemberOut:
     return MemberOut(id=m.user.id, email=m.user.email, full_name=m.user.full_name, role=m.role.code,
-                     role_name=m.role.name, is_active=m.is_active, last_login_at=m.user.last_login_at,
+                     role_name=m.role.name, is_active=m.is_active, mfa_enabled=m.user.mfa_enabled_at is not None,
+                     last_login_at=m.user.last_login_at,
                      joined_at=m.created_at)
 
 
@@ -124,10 +125,12 @@ async def current_org(who: Annotated[Principal, Depends(require(P.ORG_READ))]):
 async def update_org(body: OrganizationPatch, db: DbSession,
                      who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
     org, changes = who.organization, body.model_dump(exclude_none=True)
+    if body.require_mfa and who.user.mfa_enabled_at is None:
+        raise Conflict("Turn on two-factor sign-in for yourself first", code="mfa_off")
     before: dict[str, Any] = {}
     settings = dict(org.settings)
     for key, value in changes.items():
-        if key in ("alert_threshold", "audit_reads"):
+        if key in ("alert_threshold", "audit_reads", "require_mfa"):
             before[key], settings[key] = settings.get(key), value
         else:
             before[key] = getattr(org, key)

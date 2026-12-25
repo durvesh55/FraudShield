@@ -110,6 +110,7 @@ class ProfileIn(ApiInput):
 class OrgSettings(ApiModel):
     alert_threshold: int = Field(default=60, ge=1, le=100)
     audit_reads: bool = False
+    require_mfa: bool = False
 
 
 class OrganizationOut(ApiModel):
@@ -128,6 +129,7 @@ class OrganizationPatch(ApiInput):
     timezone: str | None = None
     alert_threshold: int | None = Field(default=None, ge=1, le=100)
     audit_reads: bool | None = None
+    require_mfa: bool | None = None
 
     @field_validator("timezone")
     @classmethod
@@ -186,6 +188,7 @@ class MemberOut(ApiModel):
     role: str
     role_name: str
     is_active: bool
+    mfa_enabled: bool
     last_login_at: datetime | None
     joined_at: datetime
 

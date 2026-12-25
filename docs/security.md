@@ -145,6 +145,7 @@ Password reset, two-factor sign-in and organization registration were added late
 | A reset used to skip the second factor | Two-factor sign-in stays on. All sessions end, and the owner is told by email |
 | Guessing or replaying a code | Five attempts, then a 15-minute lock across all sign-in attempts. Each code works once |
 | A stolen session changing two-factor settings | The password is required to turn it on; the password and a code to turn it off |
+| Members ignoring the two-factor rule | Checked on every request, including sessions already open. Until they set it up, only their profile, the setup itself and sign-out work |
 | A leaked database | The shared secret is encrypted with a key kept outside the database and tied to the user. Recovery codes are stored as hashes |
 
 ## All 30 audit categories
@@ -186,7 +187,7 @@ Password reset, two-factor sign-in and organization registration were added late
 
 ## Known limits
 
-- Two-factor sign-in is optional. An organization cannot yet require it, and there is no single sign-on.
+- Two-factor sign-in is optional unless an organization requires it. When it is required, someone who steals the password of a person who has not set it up yet can set it up first. There is no single sign-on.
 - Authenticator codes can be phished by a fake site that passes them on at once. Passkeys would prevent this.
 - Someone who knows a password can lock its owner out of the second step for 15 minutes.
 - With registration open, nobody verifies that a person belongs to the organization they name.
@@ -210,7 +211,7 @@ Password reset, two-factor sign-in and organization registration were added late
 | Resource ownership is validated | Done |
 | No confidential API keys are exposed | Done |
 | Prices and payments are verified server-side | Not applicable |
-| Authentication and OTP systems are secured | Done; two-factor sign-in is optional |
+| Authentication and OTP systems are secured | Done; an organization can require two-factor sign-in |
 | User inputs are validated on the backend | Done |
 | Database queries are protected against injection | Done |
 | File uploads are securely handled | Done; no malware scan |
@@ -220,7 +221,7 @@ Password reset, two-factor sign-in and organization registration were added late
 | AI tools have restricted permissions | Not applicable |
 | Dependencies are scanned for vulnerabilities | Done; D-01 open |
 | Production configurations are hardened | Written; not run in containers |
-| Security regression tests have passed | Done: all 250 backend tests passed on 2026-12-25 |
+| Security regression tests have passed | Done: all 252 backend tests passed on 2026-12-25 |
 
 Before going live, also: commission an independent test, run the container stack once in staging, rehearse a restore from backup, and send logs to a system that alerts on them.
 

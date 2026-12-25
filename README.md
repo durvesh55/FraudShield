@@ -24,7 +24,7 @@ It has not been independently tested or used in production. Read [the security r
 - **Reports:** PDF and CSV exports.
 - **Simulator:** fraud scenarios to demonstrate and test with.
 - **Models:** optional anomaly detection beside the rules, never mixed into the score. See [ml/README.md](ml/README.md).
-- **Accounts:** two-factor sign-in with recovery codes, password reset by email, organization registration, and invitations for new users.
+- **Accounts:** two-factor sign-in with recovery codes, which an organization can require, password reset by email, organization registration, and invitations for new users.
 - **Roles:** Admin, Security Manager, SOC Analyst, Auditor and Viewer.
 
 ## Try it with Docker

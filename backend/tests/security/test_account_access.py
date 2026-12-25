@@ -8,6 +8,7 @@ from sqlalchemy import text
 from app.core import mfa
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.main import app
 from app.services import organizations
 from scripts import manage
 from tests.conftest import PASSWORD, Api, wait_for
@@ -182,6 +183,46 @@ async def test_the_operator_can_reset_two_factor(owner, http, sign_in, acme, mon
         await manage.reset_mfa(db, email=acme.email("viewer"))
     assert (await api("GET", "/auth/me")).status_code == 401
     assert "access_token" in (await login(http, acme.email("viewer"))).json()
+
+
+async def test_an_organization_can_require_two_factor(http, sign_in, acme, monkeypatch):
+    admin, viewer = await sign_in(acme, "org_admin"), await sign_in(acme, "viewer")
+    rule = {"require_mfa": True}
+    assert (await admin("PATCH", "/organizations/current", json=rule)).json()["error"]["code"] == "mfa_off"
+    secret, _, step = await turn_on(admin, monkeypatch)
+    assert (await admin.ok("PATCH", "/organizations/current", json=rule))["settings"]["require_mfa"] is True
+    have = {m["role"]: m["mfa_enabled"] for m in await admin.ok("GET", "/users")}
+    assert have["org_admin"] is True and have["viewer"] is False
+    # It applies at once to a session that already existed, on every route except those needed to comply.
+    allowed = {("get", "/auth/me"), ("post", "/auth/mfa/setup"), ("post", "/auth/mfa/enable"), ("post", "/auth/logout")}
+    public = {"/auth/options", "/health/live", "/health/ready"}
+    checked = 0
+    for path, ops in app.openapi()["paths"].items():
+        short = path.removeprefix(get_settings().api_prefix)
+        for method, op in ops.items():
+            if short in public or (method, short) in allowed or not op.get("security"):
+                continue
+            url = re.sub(r"{\w+}", "00000000-0000-0000-0000-000000000000", short)
+            r = await viewer(method.upper(), url)
+            assert r.status_code == 403 and r.json()["error"]["code"] == "mfa_setup_required", f"{method} {short}"
+            checked += 1
+    assert checked > 50
+    assert (await viewer.ok("GET", "/auth/me"))["organization"]["settings"]["require_mfa"] is True
+    await turn_on(viewer, monkeypatch, step=2_000_000)
+    assert (await viewer("GET", "/alerts")).status_code == 200
+    # Nobody can turn it off again while the rule stands.
+    monkeypatch.setattr(mfa, "current_step", lambda: step)
+    body = {"password": PASSWORD, "code": mfa.code_at(secret, step)}
+    assert (await admin("POST", "/auth/mfa/disable", json=body)).json()["error"]["code"] == "mfa_required_by_org"
+    await admin.ok("PATCH", "/organizations/current", json={"require_mfa": False})
+    assert (await admin("POST", "/auth/mfa/disable", json=body)).status_code == 204
+
+
+async def test_the_two_factor_rule_does_not_reach_other_organizations(sign_in, acme, rival, monkeypatch):
+    admin = await sign_in(acme, "org_admin")
+    await turn_on(admin, monkeypatch)
+    await admin.ok("PATCH", "/organizations/current", json={"require_mfa": True})
+    assert (await (await sign_in(rival, "viewer"))("GET", "/alerts")).status_code == 200
 
 
 # -- registering an organization ---------------------------------------------------------------
