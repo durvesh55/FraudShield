@@ -21,6 +21,9 @@ from app.schemas.common import PageOut
 from app.schemas.identity import (
     AccountsImportIn,
     AccountsImportOut,
+    ApiKeyCreatedOut,
+    ApiKeyIn,
+    ApiKeyOut,
     InvitationCancelIn,
     InvitationIn,
     InvitationOut,
@@ -32,7 +35,7 @@ from app.schemas.identity import (
     RoleOut,
 )
 from app.services import alerts as alert_svc
-from app.services import audit, invitations
+from app.services import api_keys, audit, invitations
 from app.services import auth as auth_svc
 from app.services import organizations as org_svc
 
@@ -155,6 +158,23 @@ async def import_accounts(body: AccountsImportIn, db: DbSession,
 @organizations.post("/accounts/samples", response_model=AccountsImportOut, status_code=201)
 async def add_sample_accounts(db: DbSession, who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
     return AccountsImportOut(added=await org_svc.add_sample_accounts(db, who), already_present=0)
+
+
+@organizations.get("/api-keys", response_model=list[ApiKeyOut])
+async def list_api_keys(db: DbSession, who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
+    return await api_keys.listing(db)
+
+
+@organizations.post("/api-keys", response_model=ApiKeyCreatedOut, status_code=201)
+async def create_api_key(body: ApiKeyIn, db: DbSession, who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
+    row, key = await api_keys.create(db, who, body.name, body.expires_in_days)
+    return ApiKeyCreatedOut(**ApiKeyOut.model_validate(row).model_dump(), key=key)
+
+
+@organizations.delete("/api-keys/{key_id}", status_code=204)
+async def revoke_api_key(key_id: uuid.UUID, db: DbSession,
+                         who: Annotated[Principal, Depends(require(P.ORG_MANAGE))]):
+    await api_keys.revoke(db, who, key_id)
 
 
 @organizations.get("/memberships", response_model=list[MembershipOut])

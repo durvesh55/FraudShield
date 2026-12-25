@@ -133,7 +133,7 @@ No Critical or High findings. F-08 and F-09 were found by an automated review of
 
 ## Added after the review
 
-Password reset, two-factor sign-in and organization registration were added later on 2026-12-25. Tests are in `backend/tests/security/test_account_access.py`.
+Password reset, two-factor sign-in, organization registration and API keys were added later on 2026-12-25. Tests are in `backend/tests/security/test_account_access.py` and, for API keys, `test_api_keys.py`.
 
 | Risk | Control |
 |---|---|
@@ -146,6 +146,8 @@ Password reset, two-factor sign-in and organization registration were added late
 | Guessing or replaying a code | Five attempts, then a 15-minute lock across all sign-in attempts. Each code works once |
 | A stolen session changing two-factor settings | The password is required to turn it on; the password and a code to turn it off |
 | Members ignoring the two-factor rule | Checked on every request, including sessions already open. Until they set it up, only their profile, the setup itself and sign-out work |
+| A leaked API key | It can only send events: a test tries it on every other route. Only its hash is stored, log messages mask it, and it can expire or be revoked at once |
+| Naming another organization in an API key | The key contains its organization's id, but nothing is trusted until the hash of the whole key matches in that organization |
 | A leaked database | The shared secret is encrypted with a key kept outside the database and tied to the user. Recovery codes are stored as hashes |
 
 ## All 30 audit categories
@@ -156,7 +158,7 @@ Password reset, two-factor sign-in and organization registration were added late
 |---|---|---|---|
 | 1 | Broken access control | Fixed F-02; otherwise checked | Permission on every route; `test_permission_matrix`, `test_every_route_needs_a_token` |
 | 2 | IDOR / BOLA | Checked | `test_idor_every_object_of_another_tenant_is_404` |
-| 3 | Exposed API keys | Checked | No third-party keys exist. `.env` files are git-ignored |
+| 3 | Exposed API keys | Checked | No third-party keys exist. FraudShield's own keys are stored as hashes and shown once. `.env` files are git-ignored |
 | 4 | Price manipulation | Not applicable | Nothing is sold |
 | 5 | Negative quantity | Checked | Payment amounts must be above zero (`backend/app/schemas/events.py:15`) |
 | 6 | Fake payment | Not applicable | FraudShield records payments and never executes them |
@@ -192,7 +194,7 @@ Password reset, two-factor sign-in and organization registration were added late
 - Someone who knows a password can lock its owner out of the second step for 15 minutes.
 - With registration open, nobody verifies that a person belongs to the organization they name.
 - Whoever controls a person's mailbox can reset their password, unless two-factor sign-in is on.
-- There are no machine credentials. A system that sends events signs in as a user, so give it an account of its own.
+- Whoever holds an API key can send false events for that organization until the key is revoked. Events do not record which key sent them, and keys are not restricted by network address.
 - Anyone who knows an email address can lock that account for 15 minutes with five wrong passwords.
 - An address that already has an account cannot join a second organization by invitation. Its owner is told by email; the inviting admin is not.
 - Uploaded files are not scanned for malware. Treat downloads as untrusted.
@@ -221,7 +223,7 @@ Password reset, two-factor sign-in and organization registration were added late
 | AI tools have restricted permissions | Not applicable |
 | Dependencies are scanned for vulnerabilities | Done; D-01 open |
 | Production configurations are hardened | Written; not run in containers |
-| Security regression tests have passed | Done: all 252 backend tests passed on 2026-12-25 |
+| Security regression tests have passed | Done: all 261 backend tests passed on 2026-12-25 |
 
 Before going live, also: commission an independent test, run the container stack once in staging, rehearse a restore from backup, and send logs to a system that alerts on them.
 

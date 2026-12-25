@@ -211,3 +211,26 @@ test("an organization requires two-factor sign-in, and a new member must set it 
   await setUp();
   await expect(page.getByRole("heading", { name: "Alerts", level: 1 })).toBeVisible();
 });
+
+test("an API key sends events until it is revoked", async ({ page }) => {
+  await signIn(page, "admin", "northwind");
+  await page.goto("/organizations");
+  await page.getByRole("button", { name: "Create key" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Card switch");
+  await dialog.getByRole("button", { name: "Create key" }).click();
+  const key = (await page.getByTestId("api-key").textContent())!;
+  await accessible(page, "new API key");
+  await dialog.getByRole("button", { name: "I have saved it" }).click();
+  await expect(page.getByText("Never used")).toBeVisible();
+
+  const send = () => page.request.post("/api/v1/auth-events", { headers: { Authorization: `Bearer ${key}` }, data: { external_event_id: "key-1", account_ref: "NWP-100137", occurred_at: new Date(Date.now() - 60_000).toISOString().replace(/\.\d+Z$/, "Z"), event_type: "login", outcome: "success" } });
+  expect((await send()).status()).toBe(201);
+  await page.reload();
+  await expect(page.getByText(/^Used .+ from /)).toBeVisible();
+  await accessible(page, "API keys");
+  await page.getByRole("button", { name: "Revoke Card switch" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("No keys yet.")).toBeVisible();
+  expect((await send()).status()).toBe(401);
+});

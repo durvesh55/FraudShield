@@ -79,7 +79,16 @@ Existing accounts are left alone. One bad row stops the whole import.
 
 ## Send events
 
-There are no separate API keys yet. Create a user for the sending system with the SOC Analyst role, the lowest that may send events. Leave two-factor sign-in off for it, and do not turn on "Require two-factor sign-in" for that organization: the system would be refused. The system signs in at `POST /api/v1/auth/login`, then sends its access token as a bearer token. Tokens last 10 minutes.
+An admin creates an API key for each sending system on the Organization page. The key is shown once. The system sends it with every request:
+
+```bash
+curl https://fraudshield.example.com/api/v1/auth-events \
+  -H "Authorization: Bearer $FRAUDSHIELD_API_KEY" -H "Content-Type: application/json" \
+  -d '{"external_event_id": "login-1001", "account_ref": "ACC-1", "occurred_at": "2026-12-25T10:00:00Z",
+       "event_type": "login", "outcome": "success"}'
+```
+
+A key can only use the four endpoints below. It cannot read data or sign in, and requiring two-factor sign-in does not affect it. Keys outlive the admin who made them, so review the list when an admin leaves. To replace a key without a gap, create the new one, switch the system over, then revoke the old one.
 
 | Endpoint | Sends |
 |---|---|

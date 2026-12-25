@@ -21,9 +21,9 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 2. When the user adds a git remote and asks for a push, watch the first CI run.
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`.
 
-Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. An organization can require two-factor sign-in (Organization page). Emailed invitations replaced direct user creation, which had become unsafe once strangers could register (F-08 in `docs/security.md`). Local emails land in `backend/data/outbox`.
+Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Systems send events with API keys (Organization page). An organization can require two-factor sign-in (Organization page). Emailed invitations replaced direct user creation, which had become unsafe once strangers could register (F-08 in `docs/security.md`). Local emails land in `backend/data/outbox`.
 
-Not built, and worth offering: an exemption from the two-factor rule for system accounts, passkeys, API keys for systems that send events, malware scanning of evidence.
+Not built, and worth offering: recording which API key sent each event, limiting keys to network addresses, passkeys, malware scanning of evidence.
 
 Work is committed locally on `main`. Nothing has been pushed.
 
@@ -31,10 +31,10 @@ Work is committed locally on `main`. Nothing has been pushed.
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 252 passed, 2026-12-25 |
+| Backend `pytest` | 261 passed, 2026-12-25 |
 | Backend `ruff` | Clean, 2026-12-25 |
 | Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
-| Browser tests | 20 passed, 2026-12-25 |
+| Browser tests | 21 tests: 20 passed in the full run; the API key test failed on its own selector, was corrected and passed on a rerun of `access.spec.ts`, 2026-12-25 |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |

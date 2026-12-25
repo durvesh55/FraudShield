@@ -92,6 +92,25 @@ class AccountsImportOut(ApiModel):
     already_present: int
 
 
+class ApiKeyIn(ApiInput):
+    name: str = Field(min_length=2, max_length=80)
+    expires_in_days: int | None = Field(ge=1, le=730)
+
+
+class ApiKeyOut(ApiModel):
+    id: uuid.UUID
+    name: str
+    last4: str
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    last_used_ip: str | None
+
+
+class ApiKeyCreatedOut(ApiKeyOut):
+    key: str  # shown once
+
+
 class SwitchOrgIn(ApiInput):
     organization_id: uuid.UUID
 

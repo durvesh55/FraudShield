@@ -9,16 +9,16 @@ import { Button, Card, Facts, Mono, PageHeader, TextLink } from "@/ui/primitives
 import { ClearFilters, type Column, DataTable, FilterBar, FilterSelect, NoResults, SearchBox, useUrlState } from "@/ui/table";
 import { Time } from "./shared";
 
-const CATEGORIES = [["auth", "Sign-in and sessions"], ["user", "Users"], ["organization", "Organization"], ["accounts", "Customer accounts"], ["rule", "Detection rules"], ["weights", "Scoring weights"], ["model", "Models"], ["alert", "Alerts"], ["incident", "Investigations"], ["evidence", "Evidence"], ["report", "Reports"], ["simulator", "Simulator"], ["transaction", "Transaction views"]].map(([value, l]) => ({ value: value!, label: l! }));
+const CATEGORIES = [["auth", "Sign-in and sessions"], ["user", "Users"], ["organization", "Organization"], ["accounts", "Customer accounts"], ["api_key", "API keys"], ["rule", "Detection rules"], ["weights", "Scoring weights"], ["model", "Models"], ["alert", "Alerts"], ["incident", "Investigations"], ["evidence", "Evidence"], ["report", "Reports"], ["simulator", "Simulator"], ["transaction", "Transaction views"]].map(([value, l]) => ({ value: value!, label: l! }));
 const FILTERS = ["q", "category", "range"];
 function target(r: AuditRow) {
-  const text = (r.details.reference as string) ?? (r.details.email as string) ?? (r.target_type === "detection_rule" ? r.target_id : null);
+  const text = (r.details.reference as string) ?? (r.details.email as string) ?? (r.target_type === "api_key" ? (r.details.name as string) : undefined) ?? (r.target_type === "detection_rule" ? r.target_id : null);
   const path = r.target_type === "alert" ? "/alerts/" : r.target_type === "incident" ? "/incidents/" : r.target_type === "transaction" ? "/transactions/" : null;
   if (path) return <TextLink to={`${path}${r.target_id}`}>{text ?? label(r.target_type!)}</TextLink>;
   return text ?? (r.target_type ? label(r.target_type) : <span className="text-muted">–</span>);
 }
 
-const WORDS: [RegExp, string][] = [[/^auth\.login$/, "Signed in"], [/^auth\.logout$/, "Signed out"], [/^auth\./, "Sign-in "], [/^incident\./, "Investigation "]];
+const WORDS: [RegExp, string][] = [[/^auth\.login$/, "Signed in"], [/^auth\.logout$/, "Signed out"], [/^auth\./, "Sign-in "], [/^incident\./, "Investigation "], [/^api_key\./, "API key "]];
 const action = (a: string) => { const w = WORDS.find(([r]) => r.test(a)); return w ? label(a.replace(w[0], w[1])) : label(a); };
 
 export default function AuditLogs() {

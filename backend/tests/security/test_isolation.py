@@ -158,6 +158,8 @@ GUARDED = [
     ("POST", "/transactions/beneficiaries", "events:ingest"), ("POST", "/auth-events", "events:ingest"),
     ("GET", "/users/invitations", "users:manage"), ("POST", "/users/invitations", "users:manage"),
     ("POST", "/users/invitations/cancel", "users:manage"), ("PATCH", f"/users/{X}", "users:manage"),
+    ("GET", "/organizations/api-keys", "org:manage"), ("POST", "/organizations/api-keys", "org:manage"),
+    ("DELETE", f"/organizations/api-keys/{X}", "org:manage"),
     ("PATCH", "/organizations/current", "org:manage"), ("PATCH", "/detection-rules/FS-001", "rules:manage"),
     ("PUT", "/detection-rules/weights", "rules:manage"), ("POST", "/fraud/models/train", "ml:manage"),
     ("POST", f"/fraud/models/{X}/activate", "ml:manage"), ("POST", f"/alerts/{X}/assign", "alerts:write"),
@@ -194,7 +196,7 @@ async def test_every_route_needs_a_token(anon):
         for method in ops:
             url = short
             for part in ("transaction_id", "account_id", "alert_id", "incident_id", "evidence_id", "assessment_id",
-                         "model_id", "run_id", "user_id", "session_id"):
+                         "model_id", "run_id", "user_id", "session_id", "key_id"):
                 url = url.replace("{" + part + "}", X)
             r = await anon(method.upper(), url.replace("{code}", "FS-001"))
             assert r.status_code == 401, f"{method} {short} -> {r.status_code}"

@@ -50,6 +50,7 @@ flowchart LR
 | Posing as a bank when registering | Registration is closed by default in production | No check of the name when it is open |
 | Claiming or probing someone else's address by adding them as a user | Accounts exist only after the invited person opens an emailed link; the admin sees the same answer either way | Whoever controls the mailbox can accept |
 | Stolen refresh token | HttpOnly strict cookie, rotation, reuse ends the session | Works until the owner or thief next refreshes |
+| Stolen API key | Sends events only; hashed, revocable, optional expiry, last use shown | False events until someone notices and revokes it |
 | Forged access token | Fixed algorithm, issuer, audience and expiry | A leaked signing secret defeats this; rotate it |
 | **Changing data** | | |
 | Writing into another bank | Organization taken from the verified token; RLS checks on write | None known |
