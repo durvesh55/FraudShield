@@ -24,17 +24,27 @@ function random(seed: number) {
 }
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 
-function shieldShape(scale: number) {
-  const s = new THREE.Shape();
-  const p = (x: number, y: number): [number, number] => [x * scale, y * scale];
-  s.moveTo(...p(0, 1.3));
-  s.lineTo(...p(1.1, 0.85));
-  s.lineTo(...p(1.1, 0.03));
-  s.bezierCurveTo(...p(1.1, -0.62), ...p(0.65, -1.07), ...p(0, -1.27));
-  s.bezierCurveTo(...p(-0.65, -1.07), ...p(-1.1, -0.62), ...p(-1.1, 0.03));
-  s.lineTo(...p(-1.1, 0.85));
-  s.closePath();
-  return s;
+/** The two pieces of the logo, from the same 32-unit drawing as the flat mark. */
+function markShapes(): [stem: THREE.Shape, arm: THREE.Shape] {
+  const p = (x: number, y: number): [number, number] => [(x - 16) * 0.098, (16.5 - y) * 0.098];
+  const stem = new THREE.Shape();
+  stem.moveTo(...p(4, 3.5));
+  stem.lineTo(...p(28, 3.5));
+  stem.lineTo(...p(28, 9.5));
+  stem.lineTo(...p(10.5, 9.5));
+  stem.lineTo(...p(10.5, 15));
+  stem.bezierCurveTo(...p(10.5, 19.3), ...p(12.5, 22.3), ...p(16, 24.3));
+  stem.lineTo(...p(16, 29.5));
+  stem.bezierCurveTo(...p(8.5, 26.7), ...p(4, 21.8), ...p(4, 15));
+  stem.closePath();
+  const arm = new THREE.Shape();
+  arm.moveTo(...p(14, 13));
+  arm.lineTo(...p(28, 13));
+  arm.lineTo(...p(28, 15));
+  arm.bezierCurveTo(...p(28, 16.6), ...p(27.75, 18.1), ...p(27.25, 19.5));
+  arm.lineTo(...p(14, 19.5));
+  arm.closePath();
+  return [stem, arm];
 }
 
 function glowTexture() {
@@ -59,7 +69,6 @@ export class ShieldScene {
   private groups = {} as Record<Level, Group>;
   private tethers: THREE.LineSegments;
   private plate: THREE.MeshPhysicalMaterial;
-  private rim: THREE.MeshStandardMaterial;
   private bars: THREE.MeshStandardMaterial;
   private glow: THREE.Sprite;
   private cyan = new THREE.PointLight(0xffffff, 60);
@@ -97,24 +106,14 @@ export class ShieldScene {
     pmrem.dispose();
 
     this.plate = new THREE.MeshPhysicalMaterial({ metalness: 0.92, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.18 });
-    this.rim = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.16 });
     this.bars = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.35, emissiveIntensity: 1.1 });
     const extrude = (shape: THREE.Shape, depth: number, bevel: number) => {
       const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 28 });
       g.translate(0, 0, -depth / 2);
       return g;
     };
-    const frame = shieldShape(1.06);
-    frame.holes.push(shieldShape(0.88));
-    this.shield.add(new THREE.Mesh(extrude(shieldShape(0.95), 0.16, 0.05), this.plate), new THREE.Mesh(extrude(frame, 0.34, 0.045), this.rim));
-    // The three bars of the logo, on both faces so the mark reads from behind too.
-    for (const side of [1, -1]) {
-      ([[-0.42, 0.36], [0, 0.86], [0.42, 0.58]] as const).forEach(([x, h]) => {
-        const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, h, 6, 16), this.bars);
-        bar.position.set(x * side, -0.42 + h / 2, 0.17 * side);
-        this.shield.add(bar);
-      });
-    }
+    const [stem, arm] = markShapes();
+    this.shield.add(new THREE.Mesh(extrude(stem, 0.34, 0.045), this.plate), new THREE.Mesh(extrude(arm, 0.34, 0.045), this.bars));
 
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false }));
     this.glow.scale.setScalar(7.5);
@@ -200,7 +199,6 @@ export class ShieldScene {
       this.groups[l].material.emissiveIntensity = l === "LOW" ? 0.12 : 0.55;
     }
     this.plate.color.copy(color("--scene-plate"));
-    this.rim.color.copy(color("--scene-rim"));
     this.bars.color.copy(color("--scene-bars"));
     this.bars.emissive.copy(color("--scene-bars"));
     this.cyan.color.copy(color("--scene-key"));

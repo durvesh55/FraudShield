@@ -1,19 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 import { z } from "zod";
 import { useAuth } from "@/app/auth";
+import { TAKEOVER, total } from "@/features/takeover";
 import { Logo } from "@/layout/AppShell";
 import { ApiError } from "@/lib/api";
-import { RiskOrbit } from "@/scene/RiskOrbit";
 import { Button, Field, Input } from "@/ui/primitives";
 
 const schema = z.object({ email: z.email("Enter a valid email address"), password: z.string().min(1, "Enter your password") });
-
-/** Example mix for the picture on this page. No customer data is available before sign-in. */
-const EXAMPLE = { LOW: 150, MEDIUM: 9, HIGH: 4, CRITICAL: 2 };
 
 export default function Login() {
   const { login, state } = useAuth();
@@ -28,18 +25,25 @@ export default function Login() {
     }
   });
   return (
-    <div className="ambient relative grid min-h-dvh lg:grid-cols-[3fr_minmax(27rem,2fr)]">
-      <aside className="relative hidden overflow-hidden lg:block">
-        <RiskOrbit counts={EXAMPLE} className="absolute! inset-0" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 p-10"><Link to="/" aria-label="FraudShield home" className="pointer-events-auto inline-block"><Logo /></Link></div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-10">
-          <p className="font-display text-[clamp(2.25rem,3.6vw,3.75rem)] leading-[1.02] font-extrabold tracking-tight">Detect. Investigate. Protect.</p>
-          <p className="mt-4 max-w-[54ch] text-muted">Every transaction is scored as it happens. The riskier it is, the closer it comes to the shield, and the sooner your team sees it.</p>
+    <div className="relative grid min-h-dvh bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <aside className="hidden flex-col justify-between gap-12 bg-[#0b2146] p-12 text-[#f8fafc] lg:flex xl:p-16">
+        <Link to="/" aria-label="FraudShield home" className="self-start" style={{ "--accent": "#22d3ee" } as CSSProperties}><Logo /></Link>
+        <div className="max-w-xl">
+          <p className="font-display text-[clamp(2rem,3vw,2.75rem)] leading-[1.1] font-bold tracking-[-0.02em]">Detect. Investigate. Protect.</p>
+          <p className="mt-4 max-w-[52ch] text-section text-[#b6c5de]">Ten minutes of one account takeover, from the demo bank, with the score FraudShield gave each step.</p>
+          <table className="mt-8 w-full text-left">
+            <thead className="sr-only"><tr><th>Time</th><th>Event</th><th>Risk score</th></tr></thead>
+            <tbody>{TAKEOVER.map((m) => (
+              <tr key={m.time} className="border-t border-white/15 last:font-semibold">
+                <td className="num w-16 py-3 text-[#b6c5de]">{m.time}</td><td className="py-3">{m.title}</td><td className="num py-3 text-right">{m.level ? total(m) : "Not scored"}</td>
+              </tr>))}</tbody>
+          </table>
         </div>
+        <p className="text-meta text-[#b6c5de]">All data shown is synthetic.</p>
       </aside>
       <main className="flex flex-col px-5 py-8 sm:px-10 lg:py-10">
         <Link to="/" aria-label="FraudShield home" className="self-start lg:hidden"><Logo /></Link>
-        <div className="panel m-auto w-full max-w-md p-7 sm:p-9">
+        <div className="m-auto w-full max-w-sm py-10">
           <h1 className="text-title font-extrabold tracking-tight">Sign in</h1>
           <p className="mt-1 text-muted">Use the account your organization gave you.</p>
           {state.status === "out" && state.expired && !error && <p role="status" className="mt-5 rounded-control border border-warning/40 bg-warning/10 px-4 py-3">Your session ended. Sign in to continue.</p>}

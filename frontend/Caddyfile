@@ -1,0 +1,49 @@
+# Serves the web app and passes /api to the backend. For a public host name Caddy gets and renews the
+# certificate itself; for "localhost" it uses its own local certificate authority.
+{
+	admin off
+}
+
+{$FS_SITE_ADDRESS:localhost} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+	}
+
+	handle /api/* {
+		# The API enforces exact limits; this is a coarse outer bound.
+		request_body {
+			max_size 30MB
+		}
+		# Caddy replaces any X-Forwarded-For the client sent, so rate limits and audit entries see the real address.
+		reverse_proxy {$FS_API_UPSTREAM:api:8000}
+	}
+
+	handle {
+		root * {$FS_WEB_ROOT:/srv}
+		encode zstd gzip
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			Cross-Origin-Opener-Policy same-origin
+			Cache-Control "no-cache"
+		}
+		@assets path /assets/*
+		handle @assets {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
+
+# Container health check only; not published.
+http://127.0.0.1:8081 {
+	respond 200
+}

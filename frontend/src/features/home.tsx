@@ -1,50 +1,29 @@
-import { ArrowRight, FileCheck2, FileText, Fingerprint, KeyRound, Lock, Moon, ScrollText, SearchCheck, Siren, Sun, Users } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { FileCheck2, FileText, KeyRound, Lock, Moon, ScrollText, SearchCheck, Siren, Sun, Users } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@/app/auth";
 import { useTheme } from "@/app/theme";
+import { TAKEOVER, total } from "@/features/takeover";
 import { Logo } from "@/layout/AppShell";
-import type { Level } from "@/lib/types";
-import { RiskOrbit } from "@/scene/RiskOrbit";
 import { Button, cx, IconButton, LEVEL_VAR, SeverityBadge } from "@/ui/primitives";
 
-/** Example mix for the picture. The page is public, so no organization's numbers are available here. */
-const EXAMPLE = { LOW: 170, MEDIUM: 10, HIGH: 4, CRITICAL: 2 };
-
-/** One account takeover from the seeded demo data, with the scores the detection engine gave it. */
-type Part = [name: string, points: number];
-const DEVICE: Part = ["Unusual IP/device", 15], TIMING: Part = ["Unusual timing", 10];
-const CASE: { time: string; title: string; text: string; level: Level | null; parts: Part[] }[] = [
-  { time: "02:10", title: "Three failed logins", text: "Someone tries a password from a device and network this customer has never used, in the middle of the night.", level: "LOW", parts: [DEVICE, TIMING] },
-  { time: "02:11", title: "A fourth failure", text: "Repeated failures become a signal of their own. FraudShield raises an alert here, eight minutes before any money moves.", level: "MEDIUM", parts: [DEVICE, ["Authentication anomaly", 11], TIMING] },
-  { time: "02:14", title: "Password reset, then a sign-in", text: "The attacker is in. Alone, each step looks ordinary, so the score drops back. The history is kept.", level: "LOW", parts: [DEVICE, TIMING] },
-  { time: "02:17", title: "A new payee is added", text: "Adding a payee is not scored by itself. It is remembered and counted against whatever comes next.", level: null, parts: [] },
-  { time: "02:20", title: "₹6,94,517 leaves the account", text: "Now everything lines up. The transfer joins the same alert, which becomes critical with every reason attached.", level: "CRITICAL", parts: [["Unusual amount", 20], DEVICE, ["New beneficiary", 15], ["Authentication anomaly", 15], TIMING, ["Behavioural deviation", 10]] },
-];
-
-const SIDE = 150, RISE = 2.35;
-/** The score as a stack of blocks, each as tall as the points it adds. Drawn with CSS 3D; the same figures are listed next to it. */
-function ScoreStack({ parts, level }: { parts: Part[]; level: Level | null }) {
-  const color = level ? LEVEL_VAR[level] : "var(--muted)";
-  let base = 0;
-  const slabs = Array.from({ length: 6 }, (_, i) => {
-    const points = parts[i]?.[1] ?? 0, z = base;
-    base += points * RISE;
-    return { i, z: points ? z : base + 90, h: points ? points * RISE - 3 : 24, on: points > 0 };
-  });
-  const face = "absolute transition-all duration-500 ease-out";
+const LINES: [score: number, name: string][] = [[80, "Critical"], [60, "High"], [30, "Medium"]];
+/** Score at each moment, placed by clock time. Decorative: the steps and figures beside it say the same in text. */
+function ScoreChart({ at, playing, onPick }: { at: number; playing: boolean; onPick: (i: number) => void }) {
   return (
-    <div aria-hidden className="flex h-90 items-end justify-center pb-16" style={{ perspective: "1100px" }}>
-      <div className="relative" style={{ width: SIDE, height: SIDE, transformStyle: "preserve-3d", transform: "rotateX(60deg) rotateZ(45deg)" }}>
-        <div className="absolute -inset-5 rounded-card border border-accent/40 bg-accent/10" />
-        {slabs.map(({ i, z, h, on }) => {
-          const tone = (dark: number): CSSProperties => ({ opacity: on ? 1 : 0, background: `color-mix(in oklab, color-mix(in oklab, ${color} ${100 - (i % 3) * 16}%, white), black ${dark}%)` });
-          const top = z + h;
+    <div aria-hidden className="relative mr-14 h-64">
+      {LINES.map(([y, name]) => <div key={y} className="absolute inset-x-0 border-t border-dashed border-line" style={{ bottom: `${y}%` }}><span className="absolute left-full -translate-y-1/2 pl-2 text-caption text-muted">{name}</span></div>)}
+      <div className="absolute inset-x-0 bottom-0 border-t border-control" />
+      <div className="absolute inset-y-0 right-6 left-6">
+        {TAKEOVER.map((m, i) => {
+          const hidden = playing && i > at, score = total(m), color = m.level ? LEVEL_VAR[m.level] : "var(--muted)";
           return (
-            <div key={i} className="absolute inset-0" style={{ transformStyle: "preserve-3d" }}>
-              <div className={cx(face, "inset-0")} style={{ ...tone(0), transform: `translateZ(${top}px)`, transitionDelay: `${i * 50}ms` }} />
-              <div className={cx(face, "left-0 w-full origin-top")} style={{ ...tone(16), top: SIDE, height: h, transform: `translateZ(${top}px) rotateX(-90deg)`, transitionDelay: `${i * 50}ms` }} />
-              <div className={cx(face, "top-0 h-full origin-left")} style={{ ...tone(32), left: SIDE, width: h, transform: `translateZ(${top}px) rotateY(90deg)`, transitionDelay: `${i * 50}ms` }} />
+            <div key={m.time} onClick={() => onPick(i)} className="absolute inset-y-0 w-7 -translate-x-1/2 cursor-pointer sm:w-10" style={{ left: `${m.minute * 10}%` }}>
+              <div className={cx("absolute inset-x-1.5 bottom-0 flex flex-col-reverse gap-px transition-[height,opacity] duration-500 ease-out", i !== at && "opacity-35")} style={{ height: hidden ? 0 : `${score || 1.5}%` }}>
+                {(m.parts.length ? m.parts : [["", 1] as const]).map(([name, points]) => <span key={name} className="min-h-0" style={{ flex: points, background: color }} />)}
+              </div>
+              <span className={cx("num absolute inset-x-0 text-center text-meta transition-opacity duration-300", hidden && "opacity-0", i === at ? "font-semibold" : "text-muted")} style={{ bottom: `calc(${score || 1.5}% + 0.25rem)` }}>{score || ""}</span>
+              <span className={cx("num absolute top-full pt-2 text-caption", i === 1 ? "left-3" : "left-1/2 -translate-x-1/2", i === at ? "font-semibold" : "text-muted")}>{i === 1 ? "" : m.time}</span>
             </div>
           );
         })}
@@ -54,27 +33,46 @@ function ScoreStack({ parts, level }: { parts: Part[]; level: Level | null }) {
 }
 
 function Takeover() {
-  const [at, setAt] = useState(CASE.length - 1);
-  const step = CASE[at]!;
-  const score = step.parts.reduce((n, [, p]) => n + p, 0);
+  const [at, setAt] = useState(TAKEOVER.length - 1);
+  const [playing, setPlaying] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const played = useRef(false);
+  const step = TAKEOVER[at]!;
+  const pick = (i: number) => { played.current = true; setPlaying(false); setAt(i); };
+  // Plays once, the first time it is mostly on screen. Any click takes over; reduced motion skips it.
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const seen = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting || played.current) return;
+      played.current = true; setAt(0); setPlaying(true);
+    }, { threshold: 0.55 });
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(() => (at < TAKEOVER.length - 1 ? setAt(at + 1) : setPlaying(false)), 950);
+    return () => clearTimeout(t);
+  }, [playing, at]);
   return (
-    <div className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-      <ol className="border-b border-line p-3 sm:p-5 lg:border-r lg:border-b-0">
-        {CASE.map((s, i) => (
-          <li key={s.time}>
-            <button type="button" aria-pressed={i === at} onClick={() => setAt(i)} className={cx("flex w-full gap-4 rounded-control border px-4 py-3 text-left transition-colors", i === at ? "border-accent/30 bg-accent/10" : "border-transparent hover:bg-elevated")}>
-              <span className={cx("num pt-px font-medium", i === at ? "text-accent-text" : "text-muted")}>{s.time}</span>
-              <span className="min-w-0"><span className="block font-semibold">{s.title}</span>{i === at && <span className="mt-1 block text-muted">{s.text}</span>}</span>
+    <div ref={box} className="grid overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+      <ol className="border-b border-line lg:border-r lg:border-b-0">
+        {TAKEOVER.map((s, i) => (
+          <li key={s.time} className="border-b border-line last:border-b-0">
+            <button type="button" aria-pressed={i === at} onClick={() => pick(i)} className={cx("flex w-full gap-4 border-l-3 px-5 py-4 text-left transition-colors", i === at ? "border-l-accent bg-elevated" : "border-l-transparent hover:bg-elevated")}>
+              <span className={cx("num font-medium", i === at ? "text-accent-text" : "text-muted")}>{s.time}</span>
+              <span className="min-w-0"><span className="block font-semibold">{s.title}</span><span className={cx("grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-out", i === at ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}><span className="overflow-hidden text-muted"><span className="block pt-1">{s.text}</span></span></span></span>
             </button>
           </li>
         ))}
       </ol>
-      <div className="grid items-center gap-x-4 p-5 sm:grid-cols-[1.2fr_1fr] sm:p-8" style={{ background: "var(--hero)" }}>
-        <ScoreStack parts={step.parts} level={step.level} />
-        <div aria-live="polite" className="sm:min-h-72">
-          {step.level ? <><p className="flex flex-wrap items-center gap-3"><span className="font-display text-[3.5rem] leading-none font-extrabold tracking-tight">{score}</span><SeverityBadge level={step.level} /></p>
-            <ul className="mt-5 divide-y divide-line">{[...step.parts].reverse().map(([name, points]) => <li key={name} className="flex justify-between gap-3 py-2"><span>{name}</span><span className="num font-semibold">+{points}</span></li>)}</ul></>
-            : <><p className="font-display text-title font-extrabold tracking-tight">Not scored</p><p className="mt-2 text-muted">Kept as context for later events on this account.</p></>}
+      <div className="p-5 sm:p-8">
+        <ScoreChart at={at} playing={playing} onPick={pick} />
+        <div aria-live={playing ? "off" : "polite"} className="mt-14 grid gap-x-10 gap-y-4 sm:min-h-32 sm:grid-cols-[auto_1fr]">
+          {step.level ? <>
+            <div><p className="font-display text-[3.25rem] leading-none font-bold tracking-tight">{total(step)}</p><p className="mt-3"><SeverityBadge level={step.level} /></p></div>
+            <ul className="grid content-start gap-x-8 sm:grid-cols-2">{step.parts.map(([name, points]) => <li key={name} className="flex justify-between gap-3 border-b border-line py-2"><span>{name}</span><span className="num font-semibold">+{points}</span></li>)}</ul></>
+            : <div className="sm:col-span-2"><p className="font-display text-[1.5rem] font-bold">Not scored</p><p className="mt-2 text-muted">Kept as context for later events on this account.</p></div>}
         </div>
       </div>
     </div>
@@ -104,11 +102,11 @@ export default function Home() {
   const { theme, setTheme } = useTheme();
   useEffect(() => { document.title = "FraudShield: fraud monitoring for financial institutions"; }, []);
   const wrap = "mx-auto w-full max-w-[78rem] px-5 sm:px-8";
-  const h2 = "max-w-[24ch] font-display text-[clamp(1.875rem,3.4vw,2.75rem)] leading-[1.08] font-extrabold tracking-tight";
+  const h2 = "max-w-[24ch] font-display text-[clamp(1.75rem,3vw,2.375rem)] leading-[1.15] font-bold tracking-[-0.02em]";
   return (
-    <div className="ambient min-h-dvh overflow-x-clip">
+    <div className="min-h-dvh overflow-x-clip bg-surface">
       <a href="#main" className="sr-only z-50 rounded-control bg-accent px-4 py-2 font-medium text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Skip to content</a>
-      <header className="sticky top-0 z-30 border-b border-line bg-[var(--bar)] backdrop-blur-xl">
+      <header className="lift sticky top-0 z-30 border-b border-line bg-surface">
         <div className={cx(wrap, "flex h-16 items-center gap-2")}>
           <Link to="/" aria-label="FraudShield home"><Logo /></Link>
           <nav aria-label="Page sections" className="ml-8 hidden gap-1 md:flex">
@@ -121,49 +119,58 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <section className={cx(wrap, "relative grid items-center lg:min-h-[calc(100dvh-4rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
-          <div className="relative z-1 pt-14 pb-2 lg:py-16">
-            <h1 className="font-display text-[clamp(2.75rem,6.2vw,5rem)] leading-[0.98] font-extrabold tracking-[-0.035em]">Fraud starts with one odd login</h1>
-            <p className="mt-6 max-w-[46ch] text-[1.125rem] leading-relaxed text-muted">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Entry large />
-              <Button asChild className="h-12 px-6 text-section"><a href="#takeover">Follow an attack step by step<ArrowRight className="size-4 rotate-90" aria-hidden /></a></Button>
+        <section className="relative">
+          <div className={cx(wrap, "grid items-end gap-x-16 gap-y-6 pt-14 pb-12 sm:pt-20 sm:pb-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]")}>
+            <h1 className="rise font-display text-[clamp(2.375rem,4.8vw,3.75rem)] leading-[1.05] font-bold tracking-[-0.03em]">Fraud starts with one odd login</h1>
+            <div className="rise [animation-delay:80ms]">
+              <p className="max-w-[50ch] text-[1.125rem] leading-relaxed text-muted">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Entry large />
+                <Button asChild className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>
+              </div>
             </div>
           </div>
-          <RiskOrbit counts={EXAMPLE} className="-mx-5 h-[22rem] sm:mx-0 sm:h-[28rem] lg:-mr-24 lg:h-[40rem]" />
+          <div className="relative">
+            <div aria-hidden className="absolute inset-x-0 top-24 bottom-0 bg-[#0b2146]" />
+            <div className={cx(wrap, "relative pb-14 sm:pb-20")}>
+              <div className="rise [animation-delay:160ms]"><div className="stand overflow-hidden rounded-xl border border-line shadow-lg">
+                <img src="/home-queue.webp" width={2160} height={1290} fetchPriority="high" alt="The FraudShield alert queue, listing each alert with its severity, score, customer and the rules that fired" className="w-full max-sm:w-[190%] max-sm:max-w-none max-sm:-translate-x-[9%]" />
+              </div></div>
+            </div>
+          </div>
         </section>
 
-        <section id="takeover" className={cx(wrap, "scroll-mt-20 py-20")}>
+        <section id="takeover" className={cx(wrap, "scroll-mt-16 py-16 sm:py-24")}>
           <h2 className={h2}>Ten minutes, from first login to missing money</h2>
           <p className="mt-4 mb-8 max-w-[64ch] text-section text-muted">This is an account takeover from our synthetic demo bank, with the scores the engine gave it. Choose a moment to see what FraudShield knew.</p>
           <Takeover />
         </section>
 
-        <section id="scores" className={cx(wrap, "grid scroll-mt-20 items-center gap-10 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-16")}>
+        <section id="scores" className={cx(wrap, "grid scroll-mt-16 items-center gap-10 pb-16 sm:pb-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-16")}>
           <div>
             <h2 className={h2}>Every score explains itself</h2>
             <p className="mt-4 text-section leading-relaxed text-muted">Ten detection rules feed seven weighted factors. Each alert lists the rules that fired, the values that set them off, and the points they added.</p>
             <p className="mt-4 text-section leading-relaxed text-muted">Two rules that notice the same thing count once. You set the thresholds and weights for your organization, and every change is logged.</p>
           </div>
-          <div style={{ perspective: "1600px" }}>
-            <img src="/home-alert.webp" width={1680} height={1214} loading="lazy" alt="A critical FraudShield alert scoring 85 out of 100, with each contributing factor and rule listed" className="rounded-card border border-line shadow-lg transition-transform duration-500 ease-out lg:[transform:rotateY(-14deg)_rotateX(5deg)] lg:hover:[transform:none]" />
+          <div>
+            <img src="/home-alert.webp" width={1680} height={1254} loading="lazy" alt="A critical FraudShield alert scoring 85 out of 100, with each contributing factor and rule listed" className="settle rounded-xl border border-line shadow-lg" />
           </div>
         </section>
 
-        <section id="work" className={cx(wrap, "scroll-mt-20 py-20")}>
+        <section id="work" className={cx(wrap, "scroll-mt-16 py-16 sm:py-24")}>
           <h2 className={h2}>From alert to finished report in one place</h2>
           <ol className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-            {WORK.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="border-t-2 border-accent pt-5"><Icon className="size-6 text-accent-text" aria-hidden /><h3 className="mt-4 font-display text-[1.25rem] font-bold">{title}</h3><p className="mt-2 text-muted">{text}</p></li>
+            {WORK.map(({ icon: Icon, title, text }, n) => (
+              <li key={title} className="relative border-t border-line pt-5"><span aria-hidden className="trace absolute -top-px left-0 h-0.5 w-full bg-accent" style={{ "--n": n } as CSSProperties} /><Icon className="size-6 text-accent-text" aria-hidden /><h3 className="mt-4 font-display text-[1.25rem] font-bold">{title}</h3><p className="mt-2 text-muted">{text}</p></li>
             ))}
           </ol>
         </section>
 
-        <section id="security" className="scroll-mt-16 bg-[#0a1428] py-20 text-[#f8fafc]">
+        <section id="security" className="scroll-mt-16 bg-[#0b2146] py-20 text-[#f8fafc]">
           <div className={cx(wrap, "grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]")}>
-            <div><Fingerprint className="mb-6 size-10 text-[#22d3ee]" aria-hidden /><h2 className={h2}>Built for people who get audited</h2></div>
+            <div><h2 className={h2}>Built for people who get audited</h2></div>
             <dl className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
-              {TRUST.map(({ icon: Icon, title, text }) => <div key={title}><dt className="flex items-center gap-2.5 text-section font-semibold"><Icon className="size-4.5 text-[#22d3ee]" aria-hidden />{title}</dt><dd className="mt-2 text-[#a9b8cf]">{text}</dd></div>)}
+              {TRUST.map(({ icon: Icon, title, text }) => <div key={title}><dt className="flex items-center gap-2.5 text-section font-semibold"><Icon className="size-4.5 text-[#22d3ee]" aria-hidden />{title}</dt><dd className="mt-2 text-[#b6c5de]">{text}</dd></div>)}
             </dl>
           </div>
         </section>

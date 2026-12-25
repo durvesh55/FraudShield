@@ -9,7 +9,7 @@ import type { AlertStatus, IncidentStatus, Level, Priority } from "@/lib/types";
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
 const VARIANTS = {
-  primary: "bg-linear-to-b from-[var(--button-top)] to-accent text-accent-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_10px_24px_-12px_var(--accent)] hover:brightness-110 active:translate-y-px",
+  primary: "bg-linear-to-b from-[var(--button-top)] to-accent text-accent-ink shadow-[0_1px_2px_rgb(15_23_42/0.2)] hover:brightness-110 active:translate-y-px",
   secondary: "border border-line bg-elevated text-ink shadow-[inset_0_1px_0_var(--edge)] hover:border-control active:translate-y-px",
   ghost: "text-muted hover:bg-elevated hover:text-ink",
   danger: "bg-danger-fill text-white hover:brightness-110",
