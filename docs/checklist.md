@@ -17,18 +17,18 @@ Last updated: 2026-12-27. Update this file after each piece of work.
 
 ## Next
 
-1. Push the 2026-12-27 commits when the user asks, then check that CI is green. `main` failed only in the secret scan: a false alarm on the example key from RFC 6238, now allowed in `.gitleaks.toml`.
+1. Hosted demo (the user asked on 2026-12-27). `deploy/demo.sh` and "Hosted demo" in `docs/deployment.md` are ready. Next: push when the user agrees, check that the extended `images` job passes (it is the first real run of the script), then help the user run it on their server. They must create the server and the DNS name themselves.
 2. Work through the Dependabot pull requests after that push. Close #9 (Python 3.15 is outside `requires-python`) and #1 (React without react-dom breaks the app; Dependabot now groups them).
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`. Checked 2026-12-27: 13.0.0 is still the newest.
-4. Try a real deployment with a domain and an email provider, following `docs/deployment.md`.
+4. Try a full deployment with an email provider, following `docs/deployment.md`.
 
 Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Systems send events with API keys (Organization page). An organization can require two-factor sign-in (Organization page). Emailed invitations replaced direct user creation, which had become unsafe once strangers could register (F-08 in `docs/security.md`). Local emails land in `backend/data/outbox`.
 
-Done on 2026-12-27, chosen by Claude at the user's request to impress: Fraud Network (`/network`, `app/repositories/network.py`), rule backtesting (`app/services/backtest.py`, "Try on past events" on the Fraud Detection page) and a ninth scenario, `mule_ring`, which stays under every limit so that only the network shows it. Things shared by more than 25 customers are left out of the network and counted. A backtest reads at most 50,000 events. On the demo data its replay gives the recorded score for 99.6% of events.
+Done on 2026-12-27, chosen by Claude at the user's request to impress: Fraud Network (`/network`, `app/repositories/network.py`), rule backtesting (`app/services/backtest.py`, "Try on past events" on the Fraud Detection page) and a ninth scenario, `mule_ring`, which stays under every limit so that only the network shows it. Things shared by more than 25 customers are left out of the network and counted. A backtest reads at most 50,000 events, plus as many devices and payees, and two run at once across all organizations. On the demo data its replay gives the recorded score for 99.6% of events.
 
 Not built, and worth offering: recording which API key sent each event, limiting keys to network addresses, passkeys, malware scanning of evidence.
 
-The user pushed `main` to a public GitHub repository, `durvesh55/FraudShield`, on 2026-12-26. Later commits are local until the user asks for a push.
+The user pushed `main` to a public GitHub repository, `durvesh55/FraudShield`, on 2026-12-26, and had fdc8432 pushed on 2026-12-27. Later commits are local until the user asks for a push.
 
 Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the user's other projects hold 5433, 5434 and 8010.
 
@@ -36,14 +36,14 @@ Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 273 passed, 2026-12-27 |
+| Backend `pytest` | 276 passed, 2026-12-27 |
 | Backend `ruff` | Clean, 2026-12-27 |
 | Frontend build and unit tests | Build passes, 11 passed, 2026-12-27 |
 | Browser tests | 23 passed, 2026-12-27. The API key test was flaky (scanned a dialog while it faded in); fixed, then 6 of 6 repeats passed |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |
-| GitHub Actions on `main` | Backend, frontend and images (Compose stack start) passed; secret scan failed on the RFC example key, 2026-12-26. The fix passes the same scanner locally, not yet run on GitHub |
+| GitHub Actions on `main` | All four jobs passed for fdc8432, 2026-12-27. `deploy/demo.sh` has only run against a stand-in for Docker so far |
 
 ## Interface design
 

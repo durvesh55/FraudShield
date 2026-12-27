@@ -1,11 +1,14 @@
 """Fraud network and rule backtesting, on events that went through the real pipeline."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.detection.context import Baseline, EventContext
 from app.models import BankAccount
 from app.repositories import network
+from app.services import backtest
 from app.services.auth import bind_context
 from tests.integration.test_ingestion import auth, txn
 from tests.integration.test_platform import run_scenario
@@ -126,3 +129,43 @@ async def test_network_says_which_alerts_are_already_in_an_investigation(sign_in
     assert [(a["id"], a["incident_id"]) for a in await mine()] == [(alert, None)]
     case = await api.ok("POST", f"/alerts/{alert}/escalate", json={})
     assert (await mine())[0]["incident_id"] == case["id"]
+
+
+async def test_backtest_limit_counts_devices_and_payees(sign_in, acme, monkeypatch):
+    api = await sign_in(acme, "security_manager")
+    for i in range(3):  # three events leave three devices and three networks behind
+        await api.ok("POST", "/auth-events", json=auth(acme, f"dev{i}", 9 - i, device_id=f"d{i}",
+                                                       ip_address=f"10.9.{i}.1", outcome="success"))
+    monkeypatch.setattr(backtest, "MAX_EVENTS", 5)
+    r = await api("POST", "/detection-rules/backtest", json={"days": 7})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "range_too_large"
+    monkeypatch.setattr(backtest, "MAX_EVENTS", 100)
+    await api.ok("POST", "/detection-rules/backtest", json={"days": 7})
+
+
+async def test_backtests_are_limited_across_organizations(sign_in, acme, monkeypatch):
+    api = await sign_in(acme, "security_manager")
+    monkeypatch.setattr(backtest, "_running", {uuid.uuid4() for _ in range(backtest.MAX_RUNNING)})
+    r = await api("POST", "/detection-rules/backtest", json={"days": 7})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "backtest_running"
+
+
+def test_access_check_does_not_scan_every_device():
+    class NoScan(dict):
+        def items(self):
+            raise AssertionError("scanned all devices")
+        values = __iter__ = items
+
+    at = datetime(2026, 12, 1, tzinfo=UTC)
+    h = backtest.History("A")
+    h.see("device", "old", at)
+    h.see("device", "late", at + timedelta(days=9))
+    h.seen = NoScan(h.seen)
+
+    def new(device, days):
+        ctx = EventContext(kind="auth_event", occurred_at=at + timedelta(days=days), baseline=Baseline(),
+                           local_hour=9, device_id=device, ip_address=None, failed_auth={})
+        return backtest._access(h, ctx, 24)[0]
+
+    assert [new("old", 5), new("unknown", 5), new("late", 9.5), new("late", 11), new("old", 0)] == [
+        False, True, True, False, False]

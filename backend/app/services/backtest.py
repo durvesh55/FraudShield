@@ -32,7 +32,8 @@ from app.repositories.facts import ip_prefix, windows
 from app.services.detection_config import merge_thresholds, rule_configs, weights_of
 from app.services.ingestion import ALERT_MERGE_GAP, BASELINE_MAX_AGE, DEFAULT_ALERT_THRESHOLD
 
-MAX_EVENTS = 50_000
+MAX_EVENTS = 50_000  # also bounds the devices and payees read with them
+MAX_RUNNING = 2  # replays at once across all organizations: they share the API process
 HISTORY = timedelta(days=90)  # what the behavioural baseline looks back on
 SHOWN_CHANGES = 20
 _running: set[uuid.UUID] = set()  # one replay per organization at a time
@@ -86,6 +87,11 @@ class History:
     auths: list[Auth] = field(default_factory=list)
     added: list[datetime] = field(default_factory=list)
     seen: dict[tuple[str, str], datetime] = field(default_factory=dict)
+    earliest: dict[str, datetime] = field(default_factory=dict)  # first sighting of any value, per kind
+
+    def see(self, kind: str, value: str, first: datetime) -> None:
+        self.seen[kind, value] = first
+        self.earliest[kind] = min(first, self.earliest.get(kind, first))
 
 
 def _in_window(times: list[datetime], now: datetime, span: timedelta) -> int:
@@ -144,7 +150,7 @@ def _access(h: History, ctx: EventContext, trust_hours: float) -> tuple[bool, bo
     cutoff = ctx.occurred_at - timedelta(hours=trust_hours)
     flags = []
     for kind, value in (("device", ctx.device_id), ("ip_prefix", ip_prefix(ctx.ip_address))):
-        known = any(k == kind and first < ctx.occurred_at for (k, _), first in h.seen.items())
+        known = kind in h.earliest and h.earliest[kind] < ctx.occurred_at
         first = h.seen.get((kind, value)) if value else None
         flags.append(bool(value) and known and (first is None or first > cutoff))
     return flags[0], flags[1]
@@ -215,6 +221,11 @@ def replay(accounts: list[History], start: datetime, end: datetime, zone: ZoneIn
             "matches_recorded": round(matching / recorded, 4) if recorded else None}
 
 
+def _too_large() -> AppError:
+    return AppError("There is too much activity to replay. Choose a shorter period", code="range_too_large",
+                    status_code=422)
+
+
 async def _load(db: AsyncSession, start: datetime, end: datetime) -> list[History]:
     accounts = {i: History(name) for i, name in await db.execute(select(BankAccount.id, BankAccount.holder_name))}
     since = start - HISTORY
@@ -237,18 +248,21 @@ async def _load(db: AsyncSession, start: datetime, end: datetime) -> list[Histor
                                         RiskAssessment.subject_id == AuthEvent.id))
         .where(between(AuthEvent)).order_by(AuthEvent.occurred_at).limit(MAX_EVENTS + 1))).all()
     if len(txns) + len(auths) > MAX_EVENTS:
-        raise AppError("There are too many events in this period. Choose a shorter one", code="range_too_large",
-                       status_code=422)
+        raise _too_large()
+    payees = (await db.execute(select(Beneficiary.account_id, Beneficiary.added_at).where(
+        Beneficiary.added_at > since).order_by(Beneficiary.added_at).limit(MAX_EVENTS + 1))).all()
+    devices = (await db.execute(select(AccountDevice.account_id, AccountDevice.kind, AccountDevice.value,
+                                       AccountDevice.first_seen).limit(MAX_EVENTS + 1))).all()
+    if len(payees) + len(devices) > MAX_EVENTS:
+        raise _too_large()
     for account, i, at, amount, *rest in txns:
         accounts[account].txns.append(Txn(i, at, float(amount), *rest))
     for account, *rest in auths:
         accounts[account].auths.append(Auth(*rest))
-    for account, at in await db.execute(select(Beneficiary.account_id, Beneficiary.added_at)
-                                        .where(Beneficiary.added_at > since).order_by(Beneficiary.added_at)):
+    for account, at in payees:
         accounts[account].added.append(at)
-    for account, kind, value, first in await db.execute(select(
-            AccountDevice.account_id, AccountDevice.kind, AccountDevice.value, AccountDevice.first_seen)):
-        accounts[account].seen[kind, value] = first
+    for account, *seen in devices:
+        accounts[account].see(*seen)
     return [h for h in accounts.values() if h.txns or h.auths]
 
 
@@ -264,6 +278,8 @@ async def run(db: AsyncSession, who: Principal, *, days: int, changes: dict[str,
     if who.org_id in _running:
         raise AppError("A test is already running for this organization. Try again in a moment",
                        code="backtest_running", status_code=409)
+    if len(_running) >= MAX_RUNNING:
+        raise AppError("Other tests are running. Try again in a moment", code="backtest_running", status_code=409)
     _running.add(who.org_id)
     try:
         end = utcnow()

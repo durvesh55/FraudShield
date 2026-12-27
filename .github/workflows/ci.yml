@@ -77,17 +77,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Start the whole stack with random secrets
-        run: |
-          for name in POSTGRES_PASSWORD FS_OWNER_PASSWORD FS_APP_PASSWORD FS_REDIS_PASSWORD FS_JWT_SECRET FS_ENCRYPTION_KEY; do
-            echo "$name=$(openssl rand -hex 32)" >> .env
-          done
-          docker compose up --build --wait --wait-timeout 300
+      - name: Start the whole stack and its demo data with random secrets
+        run: sh deploy/demo.sh up localhost
       - name: The site, the API and the security headers answer through the web container
         run: |
           curl -fksS https://localhost/api/v1/health/ready
           curl -fksSI https://localhost/ | tee headers.txt
           grep -qi "content-security-policy: default-src 'self'" headers.txt
           test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/api/v1/users)" = 401
+      - name: The demo account signs in, visitors can be added, and a reset starts afresh
+        run: |
+          code() {
+            jq -n --arg e "$1" --arg p "$2" '{email: $e, password: $p}' |
+              curl -ks -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d @- https://localhost/api/v1/auth/login
+          }
+          password=$(sh deploy/demo.sh password)
+          test "$(code admin@meridian.example "$password")" = 200
+          visitor="Visit-$(openssl rand -hex 10)"
+          docker compose run --rm -T -e FS_ADMIN_PASSWORD="$visitor" admin python scripts/manage.py add-user --slug meridian \
+            --admin-email admin@meridian.example --email visitor@visitor.example --full-name "A Visitor" --role viewer
+          test "$(code visitor@visitor.example "$visitor")" = 200
+          sh deploy/demo.sh up localhost
+          sh deploy/demo.sh reset --yes
+          test "$(code admin@meridian.example "$password")" = 200
+          test "$(code visitor@visitor.example "$visitor")" = 401
       - if: failure()
         run: docker compose logs --no-color

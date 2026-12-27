@@ -4,6 +4,24 @@ This sets up FraudShield on one Linux server with Docker Compose. For a developm
 
 > The CI workflow builds the containers and starts the full stack, but it has not been deployed to a public server yet. These parts were also checked separately: the web app and its security policy behind Caddy, the database setup script, and the database backup and restore commands. Rehearse the whole installation in staging first, and read the known limits in [security.md](security.md).
 
+## Hosted demo
+
+For a demo with simulated data only, one script does the installation. You need a fresh Ubuntu 24.04 server with 4 GB of memory, and a DNS name pointing to it. Allow only ports 22, 80 and 443 in the provider's firewall. Then, on the server as root:
+
+```bash
+git clone https://github.com/durvesh55/FraudShield.git /opt/fraudshield
+cd /opt/fraudshield
+sh deploy/demo.sh up demo.example.com
+sh deploy/demo.sh password
+```
+
+`up` builds the app, creates random secrets in `.env`, gets the certificate and loads 30 days of simulated history. Sign in as `admin@meridian.example`.
+
+- **Keep the demo password to yourself.** It opens every built-in account, admin included. Give each visitor their own sign-in: `sh deploy/demo.sh add-user person@example.com "Their Name" viewer`. A `soc_analyst` can also work on alerts and investigations.
+- **Before a pitch,** run `sh deploy/demo.sh reset --yes`. The history is dated from the day it is loaded, so an old demo looks quiet. This erases everything, visitors included.
+- **To update,** run `git pull`, then `sh deploy/demo.sh up`.
+- **Never load real customer data.** Use the full installation below for that.
+
 ## What runs
 
 | Service | Purpose | Reachable from |
