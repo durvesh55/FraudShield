@@ -25,13 +25,13 @@ Update `docs/checklist.md` after each piece of work, not only at the end: sessio
 From the project root; PostgreSQL must be started again after a reboot.
 
 ```powershell
-.devtools\pg\Library\bin\pg_ctl.exe -D .devtools\pgdata -l .devtools\pg.log -o "-p 5433" start
-cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app --port 8010
+.devtools\pg\Library\bin\pg_ctl.exe -D .devtools\pgdata -l .devtools\pg.log -o "-p 5440" start
+cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app --port 8020
 cd frontend; npm run dev
 ```
 
 App: http://127.0.0.1:5173. Sign in as `admin@meridian.example`; the password is `FS_SEED_DEMO_PASSWORD` in `backend/.env`.
-Port 8000 belongs to the user's Splunk service. Leave it alone.
+Port 8000 belongs to the user's Splunk service, and 5433, 5434, 8010 and 8080 to their other projects. Leave them alone.
 
 ## Checks
 

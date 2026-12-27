@@ -24,6 +24,8 @@ function code(secret: string, ahead = 0): string {
   return String((h.readUInt32BE(h[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 const accessible = async (page: Page, name: string) => {
+  // A dialog that is still fading in has too little contrast for a moment.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((x) => Number.isFinite(x.effect?.getComputedTiming().endTime)).map((x) => x.finished)));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`), name).toEqual([]);
 };
@@ -224,7 +226,7 @@ test("an API key sends events until it is revoked", async ({ page }) => {
   await dialog.getByRole("button", { name: "I have saved it" }).click();
   await expect(page.getByText("Never used")).toBeVisible();
 
-  const send = () => page.request.post("/api/v1/auth-events", { headers: { Authorization: `Bearer ${key}` }, data: { external_event_id: "key-1", account_ref: "NWP-100137", occurred_at: new Date(Date.now() - 60_000).toISOString().replace(/\.\d+Z$/, "Z"), event_type: "login", outcome: "success" } });
+  const send = () => page.request.post("/api/v1/auth-events", { headers: { Authorization: `Bearer ${key}` }, data: { external_event_id: `key-${Date.now()}`, account_ref: "NWP-100137", occurred_at: new Date(Date.now() - 60_000).toISOString().replace(/\.\d+Z$/, "Z"), event_type: "login", outcome: "success" } });
   expect((await send()).status()).toBe(201);
   await page.reload();
   await expect(page.getByText(/^Used .+ from /)).toBeVisible();
