@@ -18,7 +18,7 @@ Last updated: 2026-12-27. Update this file after each piece of work.
 ## Next
 
 1. Free demo (the user asked on 2026-12-27, instead of a paid server). `deploy/share.py` shares a separate copy from this laptop through a Cloudflare quick tunnel; see `docs/deployment.md`. Tested with `--local`: sign-in, visitor accounts and separation from the development data work. It runs with `FS_ENV=demo` (strict like production, but without Redis), listens on this computer only, and takes visitor addresses from Cloudflare's header. The public link itself has not been opened yet. `deploy/demo.sh` is the paid-server route and passed its first real run in CI.
-2. Work through the Dependabot pull requests after that push. Close #9 (Python 3.15 is outside `requires-python`) and #1 (React without react-dom breaks the app; Dependabot now groups them).
+2. Dependency updates: the history rewrite on 2026-12-27 closed every Dependabot pull request, and their branches were deleted at the user's request. Dependabot may not offer those versions again, so review them by hand: SQLAlchemy 2.1, @hookform/resolvers 7, lucide-react 1, TypeScript 7, React 19.3 (react and react-dom together), uv 0.14, Node 26. Python 3.15 is outside `requires-python`.
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`. Checked 2026-12-27: 13.0.0 is still the newest.
 4. Try a full deployment with an email provider, following `docs/deployment.md`.
 
