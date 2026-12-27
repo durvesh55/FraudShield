@@ -1,5 +1,5 @@
 -- Local (non-Docker) database bootstrap. Run as a PostgreSQL superuser:
---   psql -h localhost -p 5433 -U postgres -v owner_pw=... -v app_pw=... -f backend/scripts/init_local_db.sql
+--   psql -h localhost -p 5440 -U postgres -v owner_pw=... -v app_pw=... -f backend/scripts/init_local_db.sql
 -- Mirrors deploy/postgres/init-roles.sh. Creates the main DB and a test DB.
 
 SELECT 'CREATE ROLE fraudshield_owner LOGIN PASSWORD ' || quote_literal(:'owner_pw')

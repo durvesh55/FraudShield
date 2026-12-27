@@ -1,6 +1,6 @@
 # FraudShield progress
 
-Last updated: 2026-12-25. Update this file after each piece of work.
+Last updated: 2026-12-27. Update this file after each piece of work.
 
 ## Phases
 
@@ -13,32 +13,35 @@ Last updated: 2026-12-25. Update this file after each piece of work.
 - [x] 6. Frontend connected to the backend, redesigned with 3D, light theme by default, and given a public home page on 2026-12-25
 - [x] 7. Machine learning and analytics
 - [x] 8. Reports, testing, hardening. Nine security findings fixed; see `docs/security.md`
-- [x] 9. Deployment files and documentation. The containers and the CI workflow have never been run: Docker is not installed here and there is no git remote
+- [x] 9. Deployment files and documentation. The first CI run on GitHub (2026-12-26) built the images and started the whole Compose stack successfully. Docker is not installed on this laptop
 
 ## Next
 
-1. Run `docker compose up --build` on a machine with Docker, following `docs/deployment.md`, and fix what appears.
-2. When the user adds a git remote and asks for a push, watch the first CI run.
-3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`.
+1. Push the 2026-12-27 commit when the user asks, then check that CI is green. `main` failed only in the secret scan: a false alarm on the example key from RFC 6238, now allowed in `.gitleaks.toml`.
+2. Work through the Dependabot pull requests after that push. Close #9 (Python 3.15 is outside `requires-python`) and #1 (React without react-dom breaks the app; Dependabot now groups them).
+3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`. Checked 2026-12-27: 13.0.0 is still the newest.
+4. Try a real deployment with a domain and an email provider, following `docs/deployment.md`.
 
 Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organization registration, account import and sample accounts in the web app. Systems send events with API keys (Organization page). An organization can require two-factor sign-in (Organization page). Emailed invitations replaced direct user creation, which had become unsafe once strangers could register (F-08 in `docs/security.md`). Local emails land in `backend/data/outbox`.
 
 Not built, and worth offering: recording which API key sent each event, limiting keys to network addresses, passkeys, malware scanning of evidence.
 
-Work is committed locally on `main`. Nothing has been pushed.
+The user pushed `main` to a public GitHub repository, `durvesh55/FraudShield`, on 2026-12-26. Later commits are local until the user asks for a push.
+
+Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the user's other projects hold 5433, 5434 and 8010.
 
 ## Test status
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 261 passed, 2026-12-25 |
-| Backend `ruff` | Clean, 2026-12-25 |
-| Frontend build and unit tests | Build passes, 8 passed, 2026-12-25 |
-| Browser tests | 21 tests: 20 passed in the full run; the API key test failed on its own selector, was corrected and passed on a rerun of `access.spec.ts`, 2026-12-25 |
+| Backend `pytest` | 261 passed, 2026-12-27 |
+| Backend `ruff` | Clean, 2026-12-27 |
+| Frontend build and unit tests | Build passes, 8 passed, 2026-12-27 |
+| Browser tests | 21 passed, 2026-12-27. The API key test was flaky (scanned a dialog while it faded in); fixed, then 6 of 6 repeats passed |
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |
-| Docker images, Compose, GitHub Actions | Never run |
+| GitHub Actions on `main` | Backend, frontend and images (Compose stack start) passed; secret scan failed on the RFC example key, 2026-12-26. The fix passes the same scanner locally, not yet run on GitHub |
 
 ## Interface design
 

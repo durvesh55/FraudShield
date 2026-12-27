@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const api = process.env.FS_API_URL ?? "http://127.0.0.1:8010";
+const api = process.env.FS_API_URL ?? "http://127.0.0.1:8020";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

@@ -1,6 +1,14 @@
 version: 2
 updates:
   - { package-ecosystem: uv, directory: /backend, schedule: { interval: weekly } }
-  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directories: [/backend, /frontend], schedule: { interval: weekly } }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups:
+      react: { patterns: [react, react-dom, react-is, "@types/react", "@types/react-dom"] } # these must match each other
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: { interval: weekly }
+    ignore:
+      - { dependency-name: python, versions: [">=3.14"] } # outside requires-python in backend/pyproject.toml
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

@@ -48,14 +48,14 @@ You need Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 and PostgreSQ
 
 ```bash
 # Once: create the roles and databases, as a PostgreSQL superuser
-psql -h localhost -p 5433 -U postgres -v owner_pw=OWNER_PASSWORD -v app_pw=APP_PASSWORD -f backend/scripts/init_local_db.sql
+psql -h localhost -p 5440 -U postgres -v owner_pw=OWNER_PASSWORD -v app_pw=APP_PASSWORD -f backend/scripts/init_local_db.sql
 
 cd backend
 cp .env.example .env        # fill in the passwords and a signing secret
 uv sync
 uv run alembic upgrade head
 uv run python scripts/seed_demo.py
-uv run uvicorn app.main:app --port 8010
+uv run uvicorn app.main:app --port 8020
 ```
 
 In a second terminal:
@@ -68,7 +68,7 @@ npm run dev                 # http://127.0.0.1:5173
 
 Without an email server, messages such as password reset links are saved in `backend/data/outbox`. After pulling changes, run `uv run alembic upgrade head` again.
 
-API documentation is at http://127.0.0.1:8010/api/v1/docs in development.
+API documentation is at http://127.0.0.1:8020/api/v1/docs in development.
 
 ## Test
 
