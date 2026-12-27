@@ -46,6 +46,10 @@ Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |
 | GitHub Actions on `main` | All four jobs passed, 2026-12-27, including the real run of `deploy/demo.sh` |
 
+## GitHub page
+
+Rebuilt on 2026-12-27 at the user's request. The README leads with the live demo and three screenshots in `docs/images`, taken from the seeded demo data; retake them when those screens change. Its test counts and date need an update when the suites change. `docs/images/social-preview.png` must be uploaded by hand under Settings, because GitHub has no API for it.
+
 ## Interface design
 
 - Tokens are in `frontend/src/styles.css`. Display type is Red Hat Display; body type is Inter.

@@ -1,23 +1,42 @@
 # FraudShield
 
-FraudShield helps a bank's security team spot suspicious payments, understand why each was flagged, and investigate it to a documented conclusion.
+**Spot suspicious payments, see why each one was flagged, and investigate it to a documented conclusion.**
 
-It receives payments, sign-ins and account changes, scores each from 0 to 100 with ten explainable rules, and groups risky activity into alerts. Analysts turn alerts into incidents, attach evidence and export reports. Several organizations can share one installation without seeing each other's data.
+[![CI](https://github.com/durvesh55/FraudShield/actions/workflows/ci.yml/badge.svg)](https://github.com/durvesh55/FraudShield/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/live_demo-open-1557ea)](https://fraudshield-demo-dycf.onrender.com)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-1aa886)](LICENSE)
 
-**[Open the live demo](https://fraudshield-demo-dycf.onrender.com)**
+FraudShield is a fraud detection and investigation platform for a bank's security team. It receives payments, sign-ins and account changes, scores each from 0 to 100 with ten explainable rules, and groups risky activity into alerts. Several organizations can share one installation without seeing each other's data.
 
-The demo runs on free hosting, so the first visit after a quiet period can take a minute or more to load. Anyone can see the home page. To look inside, ask the repository owner for a sign-in. All data in it is simulated.
+**[Open the live demo](https://fraudshield-demo-dycf.onrender.com)** | [Run it yourself](#try-it-with-docker) | [How it is built](#how-it-is-built) | [Security review](docs/security.md)
 
-![The alert queue](frontend/public/home-queue.webp)
+![Command Center: a week of transactions as a 3D skyline, with critical activity at 2 am in red](docs/images/command-center.webp)
 
-## What it does not do
+*Each tower is one hour of the week. Here the critical transactions stand alone at 2 am. All data shown is simulated.*
 
-- It never moves money, freezes accounts or connects to a bank by itself.
-- It never stores one-time codes, only whether a check passed.
-- A score is a guide for triage, not a probability of fraud.
-- The demo data is synthetic and labelled SIMULATED. No result here says how well it would detect real fraud.
+> The demo runs on free hosting, so the first visit after a quiet period can take a minute or more to load. Anyone can see the home page. To look inside, ask the repository owner for a sign-in.
 
-It has not been independently tested or used in production. Read [the security review](docs/security.md) first.
+## What makes it different
+
+### It finds rings that single-transaction rules miss
+
+Four customers, one device, one IP address and one new payee. Every transfer looked normal, so no rule raised an alert. Fraud Network links them and opens an investigation in one click.
+
+![Fraud Network: four customers linked by one device, one IP address and one new payee](docs/images/fraud-network.webp)
+
+### Every score explains itself
+
+No black box: each alert lists the rules that fired, the facts behind them and the points each one added.
+
+![An alert scored 82 of 100, with the contribution of each rule](docs/images/alert.webp)
+
+### You can test a rule before you switch it on
+
+**Try on past events** replays real history with your change and shows how alerts, missed fraud and false alarms would have moved. The test itself saves nothing.
+
+### Tenants are separated by the database itself
+
+PostgreSQL row-level security is forced on every table with an organization's banking, alert and case data, and the API runs as a role that cannot bypass it. A forgotten filter in a query returns nothing instead of another bank's records.
 
 ## Features
 
@@ -33,6 +52,15 @@ It has not been independently tested or used in production. Read [the security r
 - **Accounts:** two-factor sign-in with recovery codes, which an organization can require, password reset by email, organization registration, and invitations for new users.
 - **API keys:** for systems that send events. They can do nothing else.
 - **Roles:** Admin, Security Manager, SOC Analyst, Auditor and Viewer.
+
+## What it does not do
+
+- It never moves money, freezes accounts or connects to a bank by itself.
+- It never stores one-time codes, only whether a check passed.
+- A score is a guide for triage, not a probability of fraud.
+- The demo data is synthetic and labelled SIMULATED. No result here says how well it would detect real fraud.
+
+It has not been independently tested or used in production. Read [the security review](docs/security.md) first.
 
 ## Try it with Docker
 
@@ -78,6 +106,14 @@ API documentation is at http://127.0.0.1:8020/api/v1/docs in development.
 
 ## Test
 
+| Suite | Tests | Covers |
+|---|---|---|
+| Backend | 283 | Scoring, API, tenant isolation, access control and past security findings, on a real PostgreSQL |
+| Browser | 23 | Whole journeys, every page, phone width, and accessibility in light and dark |
+| Web app units | 11 | Formatting and chart calculations |
+
+All passed on 2026-12-27. Every push runs them on GitHub, with a secret scan, a dependency check and a start of the full container stack.
+
 The tests erase the test database, whose name must end in `_test`. Do not run the backend and browser tests at the same time, because they share it.
 
 ```bash
@@ -87,12 +123,25 @@ cd frontend && npm test && npm run build && npx playwright install chromium && n
 
 ## How it is built
 
+```mermaid
+flowchart LR
+    bank["Bank systems"] -- "API keys" --> web
+    team["Security team"] -- "HTTPS" --> web
+    web["Caddy<br/>web app and /api"] --> api["FastAPI"]
+    api --> score["Rules and risk score"]
+    api -.-> ml["Optional model<br/>shown beside the score"]
+    score --> alerts["Alerts and investigations"]
+    api --> db[("PostgreSQL<br/>row-level security")]
+    api --> redis[("Redis<br/>limits and sessions")]
+```
+
 | Part | Technology |
 |---|---|
-| Web app | React 19, TypeScript, Vite, Tailwind CSS, three.js |
-| API | Python 3.13, FastAPI, SQLAlchemy |
+| Web app | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, Radix UI, Recharts, three.js |
+| API | Python 3.13, FastAPI, SQLAlchemy 2, Pydantic, Alembic |
 | Data | PostgreSQL 17 with row-level security, Redis |
 | Models | scikit-learn |
+| Tests | Pytest, Vitest, Playwright, axe |
 | Delivery | Docker Compose, Caddy, GitHub Actions |
 
 | Folder | Contents |
