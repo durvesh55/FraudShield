@@ -1,6 +1,6 @@
 # Security review
 
-Reviewed 2026-12-25 against commit `43eba18`. The review was done by the same author as the code (an AI coding assistant), by reading the source and running attacks against a local instance. It is not an independent penetration test. Get one before handling real customer data.
+Reviewed 2026-12-25 against commit `15e5e16`. The review was done by the same author as the code (an AI coding assistant), by reading the source and running attacks against a local instance. It is not an independent penetration test. Get one before handling real customer data.
 
 ## Summary
 
@@ -17,7 +17,7 @@ Reviewed 2026-12-25 against commit `43eba18`. The review was done by the same au
 | F-09 | The account import checked its row limit only after building every row | Medium | Fixed |
 | D-01 | Pillow 13.0.0 can crash in a function FraudShield does not use | Low | Pending: no fixed release exists |
 
-No Critical or High findings. F-08 and F-09 were found by an automated review of commit `b3f5e60`; their tests are in `backend/tests/security/test_account_access.py`. The other fixes have regression tests in `backend/tests/security/test_hardening.py`. Twelve of its thirteen tests failed on the code from before the fixes; the other covers upload validation that already worked and had to keep working.
+No Critical or High findings. F-08 and F-09 were found by an automated review of commit `5848e49`; their tests are in `backend/tests/security/test_account_access.py`. The other fixes have regression tests in `backend/tests/security/test_hardening.py`. Twelve of its thirteen tests failed on the code from before the fixes; the other covers upload validation that already worked and had to keep working.
 
 ## Findings
 
