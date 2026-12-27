@@ -4,6 +4,10 @@ FraudShield helps a bank's security team spot suspicious payments, understand wh
 
 It receives payments, sign-ins and account changes, scores each from 0 to 100 with ten explainable rules, and groups risky activity into alerts. Analysts turn alerts into incidents, attach evidence and export reports. Several organizations can share one installation without seeing each other's data.
 
+**[Open the live demo](https://fraudshield-demo-dycf.onrender.com)**
+
+The demo runs on free hosting, so the first visit after a quiet period can take a minute or more to load. Anyone can see the home page. To look inside, ask the repository owner for a sign-in. All data in it is simulated.
+
 ![The alert queue](frontend/public/home-queue.webp)
 
 ## What it does not do
@@ -42,7 +46,7 @@ docker compose run --rm admin python scripts/seed_demo.py
 
 Open https://localhost and accept the local certificate. Sign in as `admin@meridian.example` with the `FS_SEED_DEMO_PASSWORD` you chose. To use your own organization instead of the demo, see the [deployment guide](docs/deployment.md).
 
-> The CI workflow builds the containers and starts the full stack on GitHub. It has not been deployed to a public server yet.
+> The CI workflow builds the containers and starts the full stack on GitHub. The live demo runs on Render and Neon instead; this Compose setup has not been deployed to a public server yet.
 
 ## Develop
 
@@ -97,7 +101,7 @@ cd frontend && npm test && npm run build && npx playwright install chromium && n
 | `backend/migrations` | Database schema and access policies |
 | `backend/scripts` | Demo data and operator commands |
 | `frontend/src` | Web app |
-| `deploy` | Database setup for containers |
+| `deploy` | Database setup for containers, and the scripts and settings for hosted demos |
 | `docs` | Guides and design records |
 
 ## Documentation
