@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api, createSseParser, refreshSession, setAccessToken, setSignedOutHandler, toQuery } from "./api";
 import { bucketLabel, change, initials, label, moneyShort, relative } from "./format";
+import { eventSkyline, type HourCell, weekFacts, weekSkyline } from "@/scene/towers";
 
 describe("format", () => {
   it("uses lakh and crore", () => {
@@ -68,5 +69,25 @@ describe("session refresh", () => {
     vi.stubGlobal("fetch", vi.fn(async () => expired()));
     await expect(api.get("/a")).rejects.toBeInstanceOf(ApiError);
     expect(out).toHaveBeenCalledOnce();
+  });
+});
+
+describe("activity skyline", () => {
+  const cell = (weekday: number, hour: number, n: Partial<HourCell>): HourCell => ({ weekday, hour, LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0, ...n });
+  const cells = [cell(1, 11, { LOW: 6, MEDIUM: 1 }), cell(2, 2, { CRITICAL: 2 }), cell(7, 23, { LOW: 1 })];
+  it("names the busiest hour and where the worst risk is", () => {
+    expect(weekFacts(cells)).toEqual({ busiest: "Monday, 11:00 to 12:00", riskiest: { level: "CRITICAL", when: "Tuesday, 02:00 to 03:00" } });
+    expect(weekFacts([cells[2]!])).toEqual({ busiest: "Sunday, 23:00 to 00:00", riskiest: null });
+    expect(weekFacts([])).toEqual({ busiest: null, riskiest: null });
+  });
+  it("draws one tower per active hour, with the risky part on top", () => {
+    const s = weekSkyline(cells);
+    expect(s.full).toBe(7);
+    expect(s.towers[0]).toMatchObject({ col: 11, row: 0, parts: [{ level: "LOW", size: 6 }, { level: "MEDIUM", size: 1 }], detail: "7 transactions, 1 medium risk" });
+  });
+  it("draws one tower per scored event", () => {
+    const e = { risk_score: 90, risk_level: "CRITICAL" as const, title: "Transfer" };
+    const s = eventSkyline([...Array.from({ length: 25 }, () => e), { ...e, risk_level: null }]);
+    expect([s.towers.length, s.rows, s.towers[24]!.row]).toEqual([25, 2, 1]);
   });
 });

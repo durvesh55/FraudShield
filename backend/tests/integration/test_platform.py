@@ -177,6 +177,9 @@ async def test_dashboard_numbers_match_the_data(sign_in, acme):
     assert d["kpis"]["transactions"] == 6 and d["kpis"]["value"] == 800_500
     assert d["open_alerts"] == 1 and d["open_incidents"] == 0
     assert sum(x["count"] for x in d["risk_distribution"]) == 6
+    by_hour = d["activity_by_hour"]
+    assert sum(c[x["level"]] for c in by_hour for x in d["risk_distribution"]) == 6
+    assert all(1 <= c["weekday"] <= 7 and 0 <= c["hour"] <= 23 for c in by_hour)
     assert sum(b["transactions"] for b in d["trend"]) == 6 and len(d["trend"]) in (7, 8)
     assert d["performance"]["rules"]["precision"] is None  # nothing labelled, so nothing is claimed
     await api.ok("GET", "/fraud/analytics")

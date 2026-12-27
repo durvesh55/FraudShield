@@ -120,6 +120,7 @@ export interface AnalystOutcomes { resolved: number; by_resolution: Record<strin
 export interface Dashboard {
   range: Range; kpis: Kpis; previous: Kpis; open_incidents: number; open_alerts: number;
   risk_distribution: { level: Level; count: number }[];
+  activity_by_hour: ({ weekday: number; hour: number } & Record<Level, number>)[];
   trend: { bucket: string; transactions: number; value: number; flagged: number }[];
   top_rules: TopRule[];
   recent_events: {

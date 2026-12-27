@@ -6,8 +6,8 @@ import { RankedBars, Sparkline, TrendChart } from "@/charts/charts";
 import { bucketLabel, change, count, label, moneyShort, percent } from "@/lib/format";
 import { useGet, useRange } from "@/lib/hooks";
 import type { Dashboard as Data, Level } from "@/lib/types";
-import { MAX_COINS } from "@/scene/counts";
-import { RiskOrbit } from "@/scene/RiskOrbit";
+import { RiskSkyline } from "@/scene/RiskSkyline";
+import { weekFacts, weekSkyline } from "@/scene/towers";
 import { Button, Card, CardSkeleton, cx, EmptyState, PageHeader, Query, SeverityBadge, Skeleton, TextLink, Tilt } from "@/ui/primitives";
 import { ConfusionLine, Metrics, RangeSelect, RunSimulator, Time } from "./shared";
 
@@ -28,13 +28,14 @@ function Kpi({ name, value, delta, badWhenUp, note, to, icon: Mark, series, colo
   );
 }
 
-/** The state of the organization at a glance: every monitored transaction as a coin around the logo, with the same numbers in words. */
+/** The state of the organization at a glance: the week's activity as a city, with the same facts in words. */
 function Overview({ d, currency, range }: { d: Data; currency: string; range: string }) {
   const [focus, setFocus] = useState<Level | null>(null);
-  const counts = useMemo(() => Object.fromEntries(d.risk_distribution.map((x) => [x.level, x.count])) as Record<Level, number>, [d.risk_distribution]);
+  const skyline = useMemo(() => weekSkyline(d.activity_by_hour), [d.activity_by_hour]);
+  const facts = useMemo(() => weekFacts(d.activity_by_hour), [d.activity_by_hour]);
   return (
     <section aria-labelledby="overview" style={{ background: "var(--band)" }} className="panel relative text-white col-span-2 grid overflow-hidden lg:col-span-12 lg:min-h-[25rem] lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
-      <RiskOrbit counts={counts} focus={focus} className="h-64 lg:absolute! lg:inset-y-0 lg:right-70 lg:left-[31%] xl:right-76 lg:h-auto" />
+      <RiskSkyline skyline={skyline} focus={focus} className="h-64 lg:absolute! lg:inset-y-0 lg:right-70 lg:left-[27%] xl:right-76 lg:h-auto" />
       <div className="pointer-events-none relative flex flex-col items-start p-6 pt-0 lg:p-8 [&_a]:pointer-events-auto">
         <h2 id="overview" className="max-w-[13ch] font-display text-[2rem] leading-[1.08] font-extrabold tracking-tight xl:text-[2.5rem]">
           {d.open_alerts ? `${count(d.open_alerts)} ${d.open_alerts === 1 ? "alert is" : "alerts are"} waiting for review` : "No alerts are waiting"}
@@ -54,7 +55,11 @@ function Overview({ d, currency, range }: { d: Data; currency: string; range: st
             </Link></li>
           ))}
         </ul>
-        <p className="mt-3 px-3 text-caption text-muted">{d.kpis.transactions > MAX_COINS ? "Coins show the share of transactions at each level." : "Each coin is one transaction."} Riskier ones orbit closer to the centre.</p>
+        {facts.busiest && <dl className="mt-3 space-y-2 border-t border-line px-3 pt-3 text-caption">
+          <div><dt className="text-muted">Busiest hour</dt><dd className="font-medium">{facts.busiest}</dd></div>
+          {facts.riskiest && <div><dt className="text-muted">{facts.riskiest.level[0] + facts.riskiest.level.slice(1).toLowerCase()} risk peaks</dt><dd className="font-medium">{facts.riskiest.when}</dd></div>}
+        </dl>}
+        <p className="mt-3 px-3 text-caption text-muted">Each tower is one hour of the week. Taller means more transactions.</p>
       </div>
     </section>
   );

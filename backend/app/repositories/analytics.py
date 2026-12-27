@@ -92,6 +92,17 @@ async def _levels(db: AsyncSession, a: datetime, b: datetime) -> list[dict[str, 
     return [{"level": x, "count": rows.get(x, 0)} for x in LEVELS]
 
 
+async def _by_hour(db: AsyncSession, a: datetime, b: datetime, tz: str) -> list[dict[str, Any]]:
+    """Scored transactions per weekday (1 is Monday) and local hour; quiet hours are left out."""
+    local = func.timezone(tz, Transaction.occurred_at)
+    day, hour = func.extract("isodow", local).label("day"), func.extract("hour", local).label("hour")
+    rows = await db.execute(
+        select(day, hour, *[func.count().filter(RiskAssessment.level == x) for x in LEVELS])
+        .join(RiskAssessment, RiskAssessment.subject_id == Transaction.id)
+        .where(_between(Transaction.occurred_at, a, b)).group_by(day, hour).order_by(day, hour))
+    return [{"weekday": int(d), "hour": int(h), **dict(zip(LEVELS, n, strict=True))} for d, h, *n in rows]
+
+
 def _buckets(a: datetime, b: datetime) -> str:
     return "hour" if b - a <= timedelta(days=2) else "day"
 
@@ -154,6 +165,7 @@ async def dashboard(db: AsyncSession, a: datetime, b: datetime, tz: str) -> dict
         "open_alerts": await db.scalar(select(func.count()).select_from(Alert).where(
             Alert.status != "resolved")) or 0,
         "risk_distribution": await _levels(db, a, b),
+        "activity_by_hour": await _by_hour(db, a, b, tz),
         "trend": await _trend(db, a, b, tz),
         "top_rules": await top_rules(db, a, b, 6),
         "recent_events": await recent_security_events(db),
