@@ -16,7 +16,7 @@ backend\.venv\Scripts\python.exe deploy\share.py add-user person@example.com "Th
 
 - The shared copy has its own database, files and password. Visitors cannot reach the development database.
 - The link changes at every start, and Cloudflare gives no uptime guarantee for it. Use a server for anything permanent.
-- Everyone who has the link reaches the sign-in page. All visitors share one sign-in limit of 10 attempts a minute.
+- Everyone who has the link reaches the sign-in page.
 - To start again with fresh dates and a new password, stop sharing and run `share.py reset --yes`.
 
 ## Hosted demo

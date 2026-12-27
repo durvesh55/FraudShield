@@ -17,7 +17,8 @@ class Settings(BaseSettings):
         env_prefix="FS_", env_file=(".env",), env_file_encoding="utf-8", extra="ignore"
     )
 
-    env: Literal["development", "test", "production"] = "development"
+    # demo: simulated data behind a public link (deploy/share.py). As strict as production, but without Redis.
+    env: Literal["development", "test", "demo", "production"] = "development"
     app_name: str = "FraudShield"
     api_prefix: str = "/api/v1"
 
@@ -75,8 +76,12 @@ class Settings(BaseSettings):
         return self.env == "production"
 
     @property
+    def is_public(self) -> bool:
+        return self.env in ("demo", "production")
+
+    @property
     def mail_available(self) -> bool:
-        return bool(self.smtp_host) or not self.is_production  # elsewhere messages go to a local folder
+        return bool(self.smtp_host) or not self.is_public  # elsewhere messages go to a local folder
 
     @property
     def registration_available(self) -> bool:
@@ -84,7 +89,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _guard_production(self) -> Settings:
-        if self.env == "production":
+        if self.is_public:
             if self.jwt_secret in _INSECURE_SECRETS or len(self.jwt_secret) < 32:
                 raise ValueError("FS_JWT_SECRET must be set to a strong value (>=32 chars) in production")
             if len(self.encryption_key or "") < 32 or self.encryption_key == self.jwt_secret:
@@ -93,7 +98,7 @@ class Settings(BaseSettings):
                 raise ValueError("FS_SMTP_SECURITY must be starttls or tls in production")
             if self.smtp_host and not self.public_url.startswith("https://"):
                 raise ValueError("FS_PUBLIC_URL must be the https address people use")
-            if self.redis_url.startswith("memory://"):
+            if self.is_production and self.redis_url.startswith("memory://"):
                 raise ValueError("In-memory Redis is not allowed in production")
             if not self.cookie_secure:
                 raise ValueError("FS_COOKIE_SECURE must be true in production")

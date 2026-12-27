@@ -74,7 +74,7 @@ def environment(s: dict[str, str]) -> dict[str, str]:
 
     clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("FS_")}
     return clean | {
-        "FS_ENV": "development", "FS_DATABASE_URL": db("app"), "FS_DATABASE_ADMIN_URL": db("owner"),
+        "FS_ENV": "demo", "FS_DATABASE_URL": db("app"), "FS_DATABASE_ADMIN_URL": db("owner"),
         "FS_REDIS_URL": "memory://", "FS_JWT_SECRET": s["jwt"], "FS_ENCRYPTION_KEY": s["encryption"],
         "FS_COOKIE_SECURE": "true", "FS_ALLOW_REGISTRATION": "false", "FS_SMTP_HOST": "", "FS_CORS_ORIGINS": "[]",
         "FS_DATA_DIR": str(HOME / "data"), "FS_SEED_DEMO_PASSWORD": s["demo"]}
@@ -118,6 +118,28 @@ def wait_for(url: str, process: subprocess.Popen) -> None:
     raise SystemExit(f"{url} did not start. See the messages above and the logs in {HOME}")
 
 
+def web_config() -> str:
+    """The normal web server settings, reachable from this computer only and behind the tunnel.
+
+    The tunnel is the only client, so the visitor's address comes from the header Cloudflare sets. Sign-in limits
+    and the audit log need it. Never do this where visitors connect directly: they could send the header themselves.
+    """
+    text = (ROOT / "frontend/Caddyfile").read_text(encoding="utf-8")
+    for old, new in (
+            ("\tadmin off\n", "\tadmin off\n\tservers {\n\t\ttrusted_proxies static 127.0.0.1/32\n"
+                              "\t\tclient_ip_headers Cf-Connecting-Ip\n\t}\n"),
+            ("{$FS_SITE_ADDRESS:localhost} {\n", "{$FS_SITE_ADDRESS:localhost} {\n\tbind 127.0.0.1\n"),
+            ("http://127.0.0.1:8081 {\n", "http://127.0.0.1:8081 {\n\tbind 127.0.0.1\n"),
+            ("reverse_proxy {$FS_API_UPSTREAM:api:8000}\n", "reverse_proxy {$FS_API_UPSTREAM:api:8000} {\n"
+             "\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n")):
+        if text.count(old) != 1:
+            raise SystemExit("frontend/Caddyfile has changed. Update web_config in deploy/share.py to match")
+        text = text.replace(old, new)
+    path = HOME / "Caddyfile"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return str(path)
+
+
 def announce(tunnel: subprocess.Popen) -> None:
     """Prints the public address, then keeps reading so that the tunnel never blocks on a full pipe."""
     with (HOME / "tunnel.log").open("w", encoding="utf-8") as log:
@@ -151,7 +173,7 @@ def start(local: bool) -> None:
         wait_for(f"http://127.0.0.1:{API_PORT}/api/v1/health/ready", running[-1])
         web = f"http://127.0.0.1:{WEB_PORT}"
         running.append(subprocess.Popen(
-            [caddy, "run", "--config", str(ROOT / "frontend/Caddyfile"), "--adapter", "caddyfile"],
+            [caddy, "run", "--config", web_config(), "--adapter", "caddyfile"],
             env=os.environ | {"FS_SITE_ADDRESS": web, "FS_API_UPSTREAM": f"127.0.0.1:{API_PORT}",
                               "FS_WEB_ROOT": (ROOT / "frontend/dist").as_posix()},
             stdout=web_log, stderr=subprocess.STDOUT))

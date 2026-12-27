@@ -17,7 +17,7 @@ Last updated: 2026-12-27. Update this file after each piece of work.
 
 ## Next
 
-1. Free demo (the user asked on 2026-12-27, instead of a paid server). `deploy/share.py` shares a separate copy from this laptop through a Cloudflare quick tunnel; see `docs/deployment.md`. Tested with `--local`: sign-in, visitor accounts and separation from the development data work. The public link itself has not been opened yet. `deploy/demo.sh` is the paid-server route and passed its first real run in CI.
+1. Free demo (the user asked on 2026-12-27, instead of a paid server). `deploy/share.py` shares a separate copy from this laptop through a Cloudflare quick tunnel; see `docs/deployment.md`. Tested with `--local`: sign-in, visitor accounts and separation from the development data work. It runs with `FS_ENV=demo` (strict like production, but without Redis), listens on this computer only, and takes visitor addresses from Cloudflare's header. The public link itself has not been opened yet. `deploy/demo.sh` is the paid-server route and passed its first real run in CI.
 2. Work through the Dependabot pull requests after that push. Close #9 (Python 3.15 is outside `requires-python`) and #1 (React without react-dom breaks the app; Dependabot now groups them).
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`. Checked 2026-12-27: 13.0.0 is still the newest.
 4. Try a full deployment with an email provider, following `docs/deployment.md`.
@@ -36,7 +36,7 @@ Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 276 passed, 2026-12-27 |
+| Backend `pytest` | 277 passed, 2026-12-27 |
 | Backend `ruff` | Clean, 2026-12-27 |
 | Frontend build and unit tests | Build passes, 11 passed, 2026-12-27 |
 | Browser tests | 23 passed, 2026-12-27. The API key test was flaky (scanned a dialog while it faded in); fixed, then 6 of 6 repeats passed |

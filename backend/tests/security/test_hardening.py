@@ -151,3 +151,15 @@ async def test_parallel_guesses_cannot_outrun_the_lockout(http, acme):
 def test_a_wildcard_cors_origin_is_refused():
     with pytest.raises(ValueError, match="exact origins"):
         Settings(cors_origins=["*"])
+
+
+def test_demo_mode_is_as_strict_as_production_except_for_redis():
+    ok = {"env": "demo", "jwt_secret": "x" * 40, "encryption_key": "y" * 40, "redis_url": "memory://",
+          "cookie_secure": True}
+    s = Settings(_env_file=None, **ok)
+    assert s.is_public and not s.mail_available and not s.registration_available
+    for bad in ({"jwt_secret": "short"}, {"encryption_key": None}, {"cookie_secure": False}):
+        with pytest.raises(ValueError):
+            Settings(_env_file=None, **ok | bad)
+    with pytest.raises(ValueError, match="Redis"):
+        Settings(_env_file=None, **ok | {"env": "production"})

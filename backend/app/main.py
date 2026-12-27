@@ -131,9 +131,9 @@ def create_app() -> FastAPI:
     s = get_settings()
     configure_logging(s.log_level)
     prefix = s.api_prefix
-    docs = None if s.is_production else f"{prefix}/docs"
+    docs = None if s.is_public else f"{prefix}/docs"
     app = FastAPI(title="FraudShield API", version="1.0.0", lifespan=lifespan, docs_url=docs, redoc_url=None,
-                  openapi_url=None if s.is_production else f"{prefix}/openapi.json",
+                  openapi_url=None if s.is_public else f"{prefix}/openapi.json",
                   description="Fraud monitoring and security operations. Risk scores are triage indicators, "
                               "not calibrated fraud probabilities.")
     register_error_handlers(app)
@@ -142,7 +142,7 @@ def create_app() -> FastAPI:
         app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True,
                            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                            allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Request-ID"])
-    app.add_middleware(RequestContextMiddleware, docs_paths={docs} if docs else set(), hsts=s.is_production)
+    app.add_middleware(RequestContextMiddleware, docs_paths={docs} if docs else set(), hsts=s.is_public)
 
     api = APIRouter(prefix=prefix)
     for r in (auth.router, admin.users, admin.organizations, events.transactions, events.auth_events,
