@@ -52,6 +52,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("./data")
     max_upload_mb: int = 25
+    # database: also keep evidence and models in PostgreSQL, for hosts without a lasting disk
+    file_store: Literal["disk", "database"] = "disk"
 
     # Rate limits (requests per window)
     login_rate_per_minute: int = 10

@@ -1,0 +1,15 @@
+# For deploy/share.py: reachable from this computer only, behind a Cloudflare quick tunnel.
+# The tunnel is the only client, so the visitor's address comes from the header Cloudflare sets. Never do this
+# where visitors connect directly: they could send the header themselves.
+{
+	admin off
+	servers {
+		trusted_proxies static 127.0.0.1/32
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+{$FS_SITE_ADDRESS} {
+	bind 127.0.0.1
+	import ../frontend/site.caddy
+}

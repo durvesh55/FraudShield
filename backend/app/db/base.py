@@ -52,4 +52,4 @@ INITIAL_TENANT_TABLES = [
     "model_predictions", "alerts", "alert_events", "incidents", "incident_alerts",
     "investigation_notes", "evidence", "simulation_runs",
 ]
-TENANT_TABLES = [*INITIAL_TENANT_TABLES, "api_keys"]
+TENANT_TABLES = [*INITIAL_TENANT_TABLES, "api_keys", "stored_files"]

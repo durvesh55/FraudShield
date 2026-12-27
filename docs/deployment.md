@@ -19,6 +19,26 @@ backend\.venv\Scripts\python.exe deploy\share.py add-user person@example.com "Th
 - Everyone who has the link reaches the sign-in page.
 - To start again with fresh dates and a new password, stop sharing and run `share.py reset --yes`.
 
+## Free hosting on Render and Neon
+
+This gives a permanent link that works with your computer off, on free plans. Render runs the app in one container, and Neon holds the database. The first visit after 15 idle minutes takes a minute or more, because Render stops idle apps. Plans change, so check the limits of [Render](https://render.com/docs/free) and [Neon](https://neon.com/pricing).
+
+1. **Neon:** create a project with PostgreSQL 17 or newer in the Singapore region. Under Connect, copy the connection string.
+2. **Your computer:** load the demo data. Paste the connection string when asked. It is used once and not saved.
+
+   ```powershell
+   backend\.venv\Scripts\python.exe deploy\hosted.py load
+   ```
+
+3. **Render:** choose New, then Blueprint, and pick this repository. It reads `render.yaml` and asks for `FS_DATABASE_URL` and `FS_ENCRYPTION_KEY`. Both are in `.devtools\hosted\render.env`.
+4. Open the address Render shows. Sign in as `admin@meridian.example` with the password from `hosted.py password`.
+
+- **Visitors:** `hosted.py add-user person@example.com "Their Name" viewer`. Keep the admin password to yourself.
+- **Fresh dates before a pitch:** `hosted.py load --replace`. This erases visitors and their work. The Render settings stay valid.
+- **After pushing new code:** choose Manual Deploy in Render. If the change includes a database migration, run `load --replace` as well.
+- **Files:** Render wipes its disk at every restart, so evidence and models are also kept in the database (`FS_FILE_STORE=database`). Each copy is signed with `FS_ENCRYPTION_KEY` and checked before use.
+- **Limits:** uploads stop at 5 MB. Sign-in limits and lockouts are kept in memory, so a restart clears them. Never load real customer data.
+
 ## Hosted demo
 
 For a demo with simulated data only, one script does the installation. You need a fresh Ubuntu 24.04 server with 4 GB of memory, and a DNS name pointing to it. Allow only ports 22, 80 and 443 in the provider's firewall. Then, on the server as root:

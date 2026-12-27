@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -153,6 +154,16 @@ class Evidence(UUIDPk, TenantOwned, Timestamped, Base):
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     uploader: Mapped[User | None] = relationship(lazy="joined")
+
+
+class StoredFile(UUIDPk, TenantOwned, Timestamped, Base):
+    """Copy of an evidence or model file. Used only with FS_FILE_STORE=database."""
+
+    __tablename__ = "stored_files"
+
+    path: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)  # below FS_DATA_DIR
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    signature: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class AuditLog(UUIDPk, Base):

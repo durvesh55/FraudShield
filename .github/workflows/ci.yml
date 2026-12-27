@@ -101,5 +101,21 @@ jobs:
           sh deploy/demo.sh reset --yes
           test "$(code admin@meridian.example "$password")" = 200
           test "$(code visitor@visitor.example "$visitor")" = 401
+      - name: The single container for Render starts without extra rights and in 512 MB, and signs in
+        run: |
+          password=$(sh deploy/demo.sh password)
+          . ./.env
+          docker build -q -t fraudshield-render -f deploy/render/Dockerfile .
+          docker run -d --name render --network fraudshield_data --memory 512m --cap-drop ALL -e PORT=10000 \
+            -e FS_DATABASE_URL="postgresql+asyncpg://fraudshield_app:$FS_APP_PASSWORD@db:5432/fraudshield" \
+            -e FS_JWT_SECRET="$FS_JWT_SECRET" -e FS_ENCRYPTION_KEY="$FS_ENCRYPTION_KEY" fraudshield-render
+          site=http://$(docker inspect -f '{{.NetworkSettings.Networks.fraudshield_data.IPAddress}}' render):10000
+          curl -fsS --retry 40 --retry-delay 2 --retry-all-errors "$site/api/v1/health/ready"
+          curl -fsSI "$site/" | grep -i "content-security-policy: default-src 'self'"
+          jq -n --arg p "$password" '{email: "admin@meridian.example", password: $p}' |
+            curl -fsS -o /dev/null -H 'Content-Type: application/json' -d @- "$site/api/v1/auth/login"
+          docker stop -t 20 render
       - if: failure()
-        run: docker compose logs --no-color
+        run: |
+          docker compose logs --no-color
+          docker logs render || true

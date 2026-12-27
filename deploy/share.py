@@ -118,28 +118,6 @@ def wait_for(url: str, process: subprocess.Popen) -> None:
     raise SystemExit(f"{url} did not start. See the messages above and the logs in {HOME}")
 
 
-def web_config() -> str:
-    """The normal web server settings, reachable from this computer only and behind the tunnel.
-
-    The tunnel is the only client, so the visitor's address comes from the header Cloudflare sets. Sign-in limits
-    and the audit log need it. Never do this where visitors connect directly: they could send the header themselves.
-    """
-    text = (ROOT / "frontend/Caddyfile").read_text(encoding="utf-8")
-    for old, new in (
-            ("\tadmin off\n", "\tadmin off\n\tservers {\n\t\ttrusted_proxies static 127.0.0.1/32\n"
-                              "\t\tclient_ip_headers Cf-Connecting-Ip\n\t}\n"),
-            ("{$FS_SITE_ADDRESS:localhost} {\n", "{$FS_SITE_ADDRESS:localhost} {\n\tbind 127.0.0.1\n"),
-            ("http://127.0.0.1:8081 {\n", "http://127.0.0.1:8081 {\n\tbind 127.0.0.1\n"),
-            ("reverse_proxy {$FS_API_UPSTREAM:api:8000}\n", "reverse_proxy {$FS_API_UPSTREAM:api:8000} {\n"
-             "\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n")):
-        if text.count(old) != 1:
-            raise SystemExit("frontend/Caddyfile has changed. Update web_config in deploy/share.py to match")
-        text = text.replace(old, new)
-    path = HOME / "Caddyfile"
-    path.write_text(text, encoding="utf-8", newline="\n")
-    return str(path)
-
-
 def announce(tunnel: subprocess.Popen) -> None:
     """Prints the public address, then keeps reading so that the tunnel never blocks on a full pipe."""
     with (HOME / "tunnel.log").open("w", encoding="utf-8") as log:
@@ -173,7 +151,7 @@ def start(local: bool) -> None:
         wait_for(f"http://127.0.0.1:{API_PORT}/api/v1/health/ready", running[-1])
         web = f"http://127.0.0.1:{WEB_PORT}"
         running.append(subprocess.Popen(
-            [caddy, "run", "--config", web_config(), "--adapter", "caddyfile"],
+            [caddy, "run", "--config", str(ROOT / "deploy/share.Caddyfile"), "--adapter", "caddyfile"],
             env=os.environ | {"FS_SITE_ADDRESS": web, "FS_API_UPSTREAM": f"127.0.0.1:{API_PORT}",
                               "FS_WEB_ROOT": (ROOT / "frontend/dist").as_posix()},
             stdout=web_log, stderr=subprocess.STDOUT))
@@ -211,6 +189,15 @@ def reset() -> None:
     print("The shared demo is erased. The next start creates fresh data and a new password")
 
 
+def add_user(env: dict[str, str], email: str, full_name: str, role: str) -> None:
+    password = os.environ.get("FS_ADMIN_PASSWORD") or getpass.getpass("First password for this person: ")
+    result = subprocess.run(
+        [sys.executable, "scripts/manage.py", "add-user", "--slug", "meridian", "--admin-email",
+         "admin@meridian.example", "--email", email, "--full-name", full_name, "--role", role],
+        cwd=ROOT / "backend", env=env | {"FS_ADMIN_PASSWORD": password})
+    raise SystemExit(result.returncode)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Share the FraudShield demo from this computer")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -232,12 +219,7 @@ def main() -> None:
     elif args.command == "password":
         print(settings()["demo"])
     else:
-        password = os.environ.get("FS_ADMIN_PASSWORD") or getpass.getpass("First password for this person: ")
-        result = subprocess.run(
-            [sys.executable, "scripts/manage.py", "add-user", "--slug", "meridian", "--admin-email",
-             "admin@meridian.example", "--email", args.email, "--full-name", args.full_name, "--role", args.role],
-            cwd=ROOT / "backend", env=environment(settings()) | {"FS_ADMIN_PASSWORD": password})
-        raise SystemExit(result.returncode)
+        add_user(environment(settings()), args.email, args.full_name, args.role)
 
 
 if __name__ == "__main__":

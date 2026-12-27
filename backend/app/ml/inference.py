@@ -20,6 +20,7 @@ from app.core.logging import get_logger
 from app.core.security import sha256_hex
 from app.ml.features import vector
 from app.models import ModelVersion
+from app.services import files
 
 log = get_logger("fraudshield.ml")
 _cache: OrderedDict[uuid.UUID, dict[str, Any]] = OrderedDict()
@@ -50,12 +51,14 @@ def _load(path: Path, expected_sha: str) -> dict[str, Any]:
     return joblib.load(io.BytesIO(data))  # load exactly the bytes that were verified
 
 
-async def _bundle(mv: ModelVersion) -> dict[str, Any] | None:
+async def _bundle(db: AsyncSession, mv: ModelVersion) -> dict[str, Any] | None:
     if mv.id in _cache:
         _cache.move_to_end(mv.id)
         return _cache[mv.id]
+    path = get_settings().model_dir / mv.artifact_path
     try:
-        bundle = await asyncio.to_thread(_load, get_settings().model_dir / mv.artifact_path, mv.artifact_sha256)
+        await files.restore(db, path)
+        bundle = await asyncio.to_thread(_load, path, mv.artifact_sha256)
     except (OSError, ValueError) as exc:
         log.error("model could not be loaded; continuing with rules only",
                   extra={"fields": {"model_version": str(mv.id), "error": str(exc)}})
@@ -69,7 +72,7 @@ async def _bundle(mv: ModelVersion) -> dict[str, Any] | None:
 async def predict(db: AsyncSession, features: dict[str, float]) -> list[Prediction]:
     out = []
     for mv in await db.scalars(select(ModelVersion).where(ModelVersion.is_active.is_(True))):
-        bundle = await _bundle(mv)
+        bundle = await _bundle(db, mv)
         if bundle is None:
             continue
         score = float(score_matrix(bundle, np.array([vector(features, mv.feature_names)]))[0])

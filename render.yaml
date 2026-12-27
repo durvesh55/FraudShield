@@ -1,0 +1,21 @@
+# Render Blueprint for the free hosted demo. See "Free hosting on Render and Neon" in docs/deployment.md.
+services:
+  - type: web
+    name: fraudshield-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    # Not /health/ready: that would query the database all the time and keep Neon awake.
+    healthCheckPath: /api/v1/health/live
+    autoDeployTrigger: "off"
+    envVars:
+      # Both come from deploy/hosted.py, in .devtools/hosted/render.env.
+      - key: FS_DATABASE_URL
+        sync: false
+      - key: FS_ENCRYPTION_KEY
+        sync: false
+      - key: FS_JWT_SECRET
+        generateValue: true

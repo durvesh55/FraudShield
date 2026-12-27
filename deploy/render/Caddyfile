@@ -1,0 +1,14 @@
+# For Render, which handles HTTPS and passes requests on from its private network. Visitors cannot reach this port
+# directly. Render's front end is Cloudflare, which always sets CF-Connecting-IP itself. X-Forwarded-For is not
+# used, because Render keeps whatever the client put in it.
+{
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+http://:{$PORT:10000} {
+	import site.caddy
+}

@@ -19,7 +19,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFound
 from app.db.base import utcnow
 from app.models import Evidence, Incident
-from app.services import audit, incidents
+from app.services import audit, files, incidents
 
 BINARY = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 TEXT = {"csv": "text/csv", "txt": "text/plain", "json": "application/json", "eml": "message/rfc822",
@@ -94,6 +94,7 @@ async def upload(db: AsyncSession, who: Principal, incident_id: uuid.UUID, file:
         row.size_bytes, row.sha256 = size, digest.hexdigest()
         db.add(row)
         await db.flush()
+        await files.keep(db, who.org_id, path)
         incident.updated_at = utcnow()
         await audit.by(db, who, "evidence.uploaded", "incident", incident.id, reference=incident.reference,
                        evidence_id=row.id, filename=name, sha256=row.sha256, size_bytes=size)
@@ -113,8 +114,9 @@ async def get(db: AsyncSession, evidence_id: uuid.UUID) -> tuple[Evidence, str]:
     return found[0], found[1].reference
 
 
-async def _check(row: Evidence) -> str:
+async def _check(db: AsyncSession, row: Evidence) -> str:
     path = _path(row)
+    await files.restore(db, path)
     if not path.is_file():
         return "missing"
     return "verified" if await asyncio.to_thread(_hash_file, path) == row.sha256 else "mismatch"
@@ -122,7 +124,7 @@ async def _check(row: Evidence) -> str:
 
 async def verify(db: AsyncSession, who: Principal, evidence_id: uuid.UUID) -> tuple[Evidence, str]:
     row, reference = await get(db, evidence_id)
-    row.verification_status, row.last_verified_at = await _check(row), utcnow()
+    row.verification_status, row.last_verified_at = await _check(db, row), utcnow()
     await audit.by(db, who, "evidence.verified", "incident", row.incident_id, reference=reference,
                    evidence_id=row.id, filename=row.original_filename, status=row.verification_status)
     await db.commit()
@@ -131,7 +133,7 @@ async def verify(db: AsyncSession, who: Principal, evidence_id: uuid.UUID) -> tu
 
 async def open_for_download(db: AsyncSession, who: Principal, evidence_id: uuid.UUID) -> tuple[Evidence, Path]:
     row, reference = await get(db, evidence_id)
-    status = await _check(row)
+    status = await _check(db, row)
     row.verification_status, row.last_verified_at = status, utcnow()
     await audit.by(db, who, "evidence.downloaded" if status == "verified" else "evidence.download_blocked",
                    "incident", row.incident_id, reference=reference, evidence_id=row.id,

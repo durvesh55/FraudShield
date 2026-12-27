@@ -1,0 +1,17 @@
+# For deploy/render/Dockerfile, the only build that starts here. Nothing else is sent.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/app
+!backend/migrations
+!frontend
+!deploy/render
+**/__pycache__
+**/node_modules
+**/dist
+**/.env*
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
+frontend/tsconfig.tsbuildinfo

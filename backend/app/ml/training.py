@@ -14,10 +14,6 @@ from typing import Any
 
 import joblib
 import numpy as np
-from sklearn.ensemble import IsolationForest
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +25,7 @@ from app.ml.features import FEATURE_NAMES, vector
 from app.ml.inference import score_matrix
 from app.models import Alert, AlertEvent, ModelVersion, RiskAssessment, Transaction
 from app.repositories.analytics import SYNTHETIC_NOTE, confusion
-from app.services import audit
+from app.services import audit, files
 
 MIN_ROWS = 200
 MIN_FRAUD, MIN_NORMAL = 30, 100
@@ -59,6 +55,12 @@ async def load_dataset(db: AsyncSession) -> list[tuple[uuid.UUID, dict[str, floa
 
 
 def fit(algorithm: str, x: np.ndarray, y: np.ndarray, contamination: float) -> dict[str, Any]:
+    # Imported on first use: it doubles the start-up time, which matters on hosts that sleep when idle.
+    from sklearn.ensemble import IsolationForest
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
     if algorithm == "isolation_forest":
         model = IsolationForest(n_estimators=200, contamination="auto", random_state=42, n_jobs=1).fit(x)
         raw = -model.decision_function(x)
@@ -125,7 +127,9 @@ async def train(db: AsyncSession, org_id: uuid.UUID, algorithm: str, contaminati
     version = (await db.scalar(select(func.max(ModelVersion.version)).where(
         ModelVersion.algorithm == algorithm)) or 0) + 1
     rel = f"{org_id}/{algorithm}-v{version}-{uuid.uuid4().hex[:8]}.joblib"
-    await asyncio.to_thread(_write, get_settings().model_dir / rel, blob)
+    path = get_settings().model_dir / rel
+    await asyncio.to_thread(_write, path, blob)
+    await files.keep(db, org_id, path)
     mv = ModelVersion(
         id=uuid.uuid4(), organization_id=org_id, algorithm=algorithm, version=version, training_rows=rows,
         params={"contamination": contamination, "n_estimators": 200} if algorithm == "isolation_forest"
