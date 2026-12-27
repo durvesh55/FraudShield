@@ -17,7 +17,7 @@ Last updated: 2026-12-27. Update this file after each piece of work.
 
 ## Next
 
-1. Hosted demo (the user asked on 2026-12-27). `deploy/demo.sh` and "Hosted demo" in `docs/deployment.md` are ready. Next: push when the user agrees, check that the extended `images` job passes (it is the first real run of the script), then help the user run it on their server. They must create the server and the DNS name themselves.
+1. Free demo (the user asked on 2026-12-27, instead of a paid server). `deploy/share.py` shares a separate copy from this laptop through a Cloudflare quick tunnel; see `docs/deployment.md`. Tested with `--local`: sign-in, visitor accounts and separation from the development data work. The public link itself has not been opened yet. `deploy/demo.sh` is the paid-server route and passed its first real run in CI.
 2. Work through the Dependabot pull requests after that push. Close #9 (Python 3.15 is outside `requires-python`) and #1 (React without react-dom breaks the app; Dependabot now groups them).
 3. Upgrade Pillow when GHSA-rr9w-vmjp-9cg9 has a fixed release, and remove the exception from `.github/workflows/ci.yml`. Checked 2026-12-27: 13.0.0 is still the newest.
 4. Try a full deployment with an email provider, following `docs/deployment.md`.
@@ -28,7 +28,7 @@ Done on 2026-12-27, chosen by Claude at the user's request to impress: Fraud Net
 
 Not built, and worth offering: recording which API key sent each event, limiting keys to network addresses, passkeys, malware scanning of evidence.
 
-The user pushed `main` to a public GitHub repository, `durvesh55/FraudShield`, on 2026-12-26, and had fdc8432 pushed on 2026-12-27. Later commits are local until the user asks for a push.
+The repository is public: `durvesh55/FraudShield`. On 2026-12-27 the history was rewritten to remove the Claude co-author lines at the user's request, so older commit ids no longer exist there. Never add them back. Later commits are local until the user asks for a push. A push of the whole history needs `git -c http.postBuffer=104857600 push`.
 
 Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the user's other projects hold 5433, 5434 and 8010.
 
@@ -43,7 +43,7 @@ Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the
 | Production build behind Caddy | All 14 pages load, no policy violations, 2026-12-25 |
 | Database backup and restore | Rehearsed on a throwaway PostgreSQL 17; data, policies and grants identical, 2026-12-25 |
 | Email over SMTP | Delivered to a local test server without TLS; refuses a server that lacks TLS when TLS is required. Not tried with a real provider, 2026-12-25 |
-| GitHub Actions on `main` | All four jobs passed for fdc8432, 2026-12-27. `deploy/demo.sh` has only run against a stand-in for Docker so far |
+| GitHub Actions on `main` | All four jobs passed, 2026-12-27, including the real run of `deploy/demo.sh` |
 
 ## Interface design
 

@@ -4,6 +4,21 @@ This sets up FraudShield on one Linux server with Docker Compose. For a developm
 
 > The CI workflow builds the containers and starts the full stack, but it has not been deployed to a public server yet. These parts were also checked separately: the web app and its security policy behind Caddy, the database setup script, and the database backup and restore commands. Rehearse the whole installation in staging first, and read the known limits in [security.md](security.md).
 
+## Free demo from a Windows computer
+
+This shares the demo from a development computer through a free Cloudflare quick tunnel. It needs no account, domain or server, but the computer must stay on. Set up the project as in the [README](../README.md) first. The script expects portable PostgreSQL in `.devtools\pg`.
+
+```powershell
+backend\.venv\Scripts\python.exe deploy\share.py start       # prints the public link; Ctrl+C stops sharing
+backend\.venv\Scripts\python.exe deploy\share.py password    # for admin@meridian.example; use a second window
+backend\.venv\Scripts\python.exe deploy\share.py add-user person@example.com "Their Name" viewer
+```
+
+- The shared copy has its own database, files and password. Visitors cannot reach the development database.
+- The link changes at every start, and Cloudflare gives no uptime guarantee for it. Use a server for anything permanent.
+- Everyone who has the link reaches the sign-in page. All visitors share one sign-in limit of 10 attempts a minute.
+- To start again with fresh dates and a new password, stop sharing and run `share.py reset --yes`.
+
 ## Hosted demo
 
 For a demo with simulated data only, one script does the installation. You need a fresh Ubuntu 24.04 server with 4 GB of memory, and a DNS name pointing to it. Allow only ports 22, 80 and 443 in the provider's firewall. Then, on the server as root:
