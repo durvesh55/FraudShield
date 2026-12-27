@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BellRing, KeyRound, Landmark, Play, RotateCcw, Square, UserPlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, stream } from "@/lib/api";
 import { count, dateTime, label, money, timeOnly } from "@/lib/format";
 import { useAction, useGet } from "@/lib/hooks";
 import type { Account, PageOf, Scenario, SimEvent, SimRun } from "@/lib/types";
 import { ConfirmDialog, useToast } from "@/ui/overlays";
 import { Badge, Button, Card, CardSkeleton, cx, EmptyState, Field, Input, PageHeader, Query, Select, SeverityBadge, SimulatedTag, StatusPill, TextLink } from "@/ui/primitives";
-import { countLevels } from "@/scene/counts";
-import { RiskOrbit } from "@/scene/RiskOrbit";
+import { RiskSkyline } from "@/scene/RiskSkyline";
+import { eventSkyline } from "@/scene/towers";
 import { RuleCodes } from "./shared";
 
 const ICON = { transaction: Landmark, auth_event: KeyRound, beneficiary: UserPlus };
@@ -72,6 +72,7 @@ export default function Simulator() {
   const reset = useAction(() => api.post<{ transactions: number; auth_events: number; alerts: number; kept_for_incidents: number }>("/simulator/reset"), {
     onSuccess: (r) => { setConfirm(false); setActive(null); toast.success("Simulator reset", `Removed ${r.transactions} transactions, ${r.auth_events} authentication events and ${r.alerts} alerts.${r.kept_for_incidents ? ` Kept ${r.kept_for_incidents} events that belong to investigations.` : ""}`); },
   });
+  const skyline = useMemo(() => eventSkyline(events), [events]);
   const isRunning = run?.status === "running" || (!!active && !run);
   const alerts = [...new Set(events.map((e) => e.alert_id).filter((x): x is string => !!x))];
   const top = events.reduce<SimEvent | null>((a, e) => ((e.risk_score ?? -1) > (a?.risk_score ?? -1) ? e : a), null);
@@ -105,7 +106,7 @@ export default function Simulator() {
             actions={run && <span className="flex items-center gap-2 text-meta">{run.status === "running" && <span className="size-2 animate-pulse-dot rounded-full bg-accent" aria-hidden />}<StatusPill status={run.status} /><span className="num text-muted" role="status">{run.events_generated} of {run.events_total}</span></span>}>
             {lost && <p role="status" className="mx-5 mb-3 rounded-control border border-warning/40 bg-warning/10 px-4 py-2 text-meta">Connection lost. The simulation continues on the server; reconnecting.</p>}
             {run?.error && <p role="alert" className="mx-5 mb-3 rounded-control border border-critical/40 bg-critical/10 px-4 py-2 text-meta">{run.error}</p>}
-            {(isRunning || events.length > 0) && <RiskOrbit className="h-64 border-t border-line" counts={countLevels(events.map((e) => e.risk_level))} />}
+            {(isRunning || events.length > 0) && <div style={{ background: "var(--band)" }}><RiskSkyline className="h-64" skyline={skyline} /><p className="px-5 pb-3 text-caption text-on-band">Each tower is one scored event, in order. Taller means a higher risk score.</p></div>}
             {events.length ? (
               <ol ref={list} aria-label="Live events" tabIndex={0} className="max-h-[28rem] divide-y divide-line overflow-y-auto border-t border-line">{events.map((e) => {
                 const Icon = ICON[e.kind];
