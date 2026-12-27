@@ -46,9 +46,25 @@ async def update_rule(db: AsyncSession, who: Principal, code: str, *, enabled: b
     if rule is None:
         raise NotFound("Detection rule not found")
     before = {"enabled": rule.enabled, "thresholds": dict(rule.thresholds)}
-    merged: dict[str, Any] = dict(rule.thresholds)
+    merged = merge_thresholds(code, rule.thresholds, thresholds, alert_always)
+    rule.thresholds = merged
+    if enabled is not None:
+        rule.enabled = enabled
+    after = {"enabled": rule.enabled, "thresholds": merged}
+    if after != before:
+        rule.version += 1
+        rule.updated_by, rule.updated_at = who.user_id, utcnow()
+        await audit.by(db, who, "rule.updated", "detection_rule", code, before=before, after=after)
+    await db.commit()
+    return rule
+
+
+def merge_thresholds(code: str, current: dict[str, Any], changes: dict[str, float] | None,
+                     alert_always: bool | None) -> dict[str, Any]:
+    """Validate a change against the rule's limits and return the resulting thresholds."""
+    merged: dict[str, Any] = dict(current)
     allowed = {t.key: t for t in SPECS[code].thresholds}
-    for key, value in (thresholds or {}).items():
+    for key, value in (changes or {}).items():
         spec = allowed.get(key)
         if spec is None:
             raise AppError(f"Unknown threshold '{key}' for {code}", code="invalid_threshold", status_code=422)
@@ -60,16 +76,7 @@ async def update_rule(db: AsyncSession, who: Principal, code: str, *, enabled: b
         merged[key] = value
     if alert_always is not None:
         merged["alert_always"] = alert_always
-    rule.thresholds = merged
-    if enabled is not None:
-        rule.enabled = enabled
-    after = {"enabled": rule.enabled, "thresholds": merged}
-    if after != before:
-        rule.version += 1
-        rule.updated_by, rule.updated_at = who.user_id, utcnow()
-        await audit.by(db, who, "rule.updated", "detection_rule", code, before=before, after=after)
-    await db.commit()
-    return rule
+    return merged
 
 
 async def update_weights(db: AsyncSession, who: Principal, weights: dict[str, int]) -> dict[str, int]:

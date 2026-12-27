@@ -3,7 +3,7 @@ import { expect, PASSWORD, signIn, test } from "./helpers";
 
 const PAGES: [string, string, string][] = [
   ["Command Center", "/dashboard", "Command Center"], ["Transactions", "/transactions", "Transactions"], ["Authentication", "/authentication", "Authentication"],
-  ["Fraud Detection", "/detection", "Fraud Detection"], ["Alerts", "/alerts", "Alerts"], ["Investigations", "/incidents", "Investigations"], ["Evidence", "/evidence", "Evidence"],
+  ["Fraud Detection", "/detection", "Fraud Detection"], ["Fraud Network", "/network", "Fraud Network"], ["Alerts", "/alerts", "Alerts"], ["Investigations", "/incidents", "Investigations"], ["Evidence", "/evidence", "Evidence"],
   ["Audit Logs", "/audit-logs", "Audit Logs"], ["Reports", "/reports", "Reports"], ["Detection Analytics", "/analytics", "Detection Analytics"], ["Simulator", "/simulator", "Simulator"],
   ["Users & Roles", "/users", "Users & Roles"], ["Organization", "/organizations", "Organization"], ["Settings", "/settings", "Settings"],
 ];
@@ -157,6 +157,38 @@ test("a running simulation can be stopped", async ({ page }) => {
   await page.getByRole("button", { name: "Stop simulation" }).click();
   await expect(page.getByText("Stopped", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Start simulation" })).toBeVisible();
+});
+
+test("a mule ring passes every rule, shows in Fraud Network and becomes an investigation", async ({ page }) => {
+  await signIn(page, "manager");
+  await page.goto("/simulator");
+  await page.getByRole("radio", { name: /Mule ring/ }).check();
+  await page.getByLabel("Speed").selectOption("600");
+  await page.getByRole("button", { name: "Start simulation" }).click();
+  await expect(page.getByText(/No alert was raised/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "open Fraud Network" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: /customers share a device, an IP address and a new payee/ })).toBeVisible();
+  await expect(page.getByText(/None raised an alert/)).toBeVisible();
+  expect(await page.getByRole("region", { name: "Linked transfers" }).getByRole("row").count()).toBeGreaterThan(4);
+  await page.getByRole("button", { name: "Open investigation" }).click();
+  await expect(page).toHaveURL(/incidents\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { level: 1, name: /customers share a device/ })).toBeVisible();
+});
+
+test("a rule change can be tried on past events before it is saved", async ({ page }) => {
+  await signIn(page, "manager");
+  await page.goto("/detection");
+  const rule = page.getByRole("listitem").filter({ hasText: "FS-006" }).first();
+  const field = rule.getByRole("spinbutton").first();
+  const before = await field.inputValue();
+  await field.fill(before === "1" ? "2" : "1");
+  await rule.getByRole("button", { name: "Try on past events" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/Replayed [\d,]+ events/)).toBeVisible();
+  await expect(dialog.getByText("Fraud missed")).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await page.reload();
+  await expect(rule.getByRole("spinbutton").first()).toHaveValue(before); // trying it saved nothing
 });
 
 test("a deep link asks for sign-in, then opens; signing out ends access", async ({ page }) => {

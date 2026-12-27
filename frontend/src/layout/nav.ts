@@ -1,4 +1,4 @@
-import { Activity, BellRing, Building2, FileCheck2, FileText, FlaskConical, KeyRound, LayoutDashboard, type LucideIcon, ScrollText, SearchCheck, Settings, ShieldAlert, TrendingUp, Users } from "lucide-react";
+import { Activity, BellRing, Building2, FileCheck2, FileText, FlaskConical, KeyRound, LayoutDashboard, type LucideIcon, ScrollText, SearchCheck, Settings, ShieldAlert, TrendingUp, Users, Waypoints } from "lucide-react";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; permission?: string }
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -7,6 +7,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { to: "/transactions", label: "Transactions", icon: Activity, permission: "transactions:read" },
     { to: "/authentication", label: "Authentication", icon: KeyRound, permission: "auth_events:read" },
     { to: "/detection", label: "Fraud Detection", icon: ShieldAlert, permission: "detection:read" },
+    { to: "/network", label: "Fraud Network", icon: Waypoints, permission: "detection:read" },
   ] },
   { group: "Security operations", items: [
     { to: "/alerts", label: "Alerts", icon: BellRing, permission: "alerts:read" },

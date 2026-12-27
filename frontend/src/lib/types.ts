@@ -162,3 +162,20 @@ export interface Notifications {
   items: { id: string; type: "alert" | "incident"; link: string; severity: Level; title: string; body: string; at: string; unread: boolean }[];
 }
 export interface Health { status: string; checks: Record<string, { ok: boolean; latency_ms: number }> }
+
+export interface NetworkGroup {
+  id: string; first_seen: string; last_seen: string; transfers: number; value: number; transfers_alerted: number; highest_score: number | null;
+  currency: string; is_simulated: boolean;
+  customers: { id: string; account_ref: string; holder_name: string; branch_city: string; open_alerts: { id: string; reference: string; severity: Level; incident_id: string | null }[] }[];
+  shared: { id: string; kind: "device" | "ip" | "payee"; label: string; detail: string | null; customers: number; events: number; failures: number; amount: number }[];
+  links: { account_id: string; shared_id: string; events: number; amount: number }[];
+  recent_transfers: { id: string; account_id: string; amount: string; currency: string; occurred_at: string; risk_score: number | null; risk_level: Level | null; alerted: boolean }[];
+}
+export interface FraudNetwork { total_groups: number; ignored_hubs: number; hub_limit: number; groups: NetworkGroup[] }
+
+export interface BacktestSide { alerts: number; alerts_per_day: number; flagged_events: number; levels: Record<Level, number>; performance: Confusion }
+export interface Backtest {
+  range: { from: string; to: string }; events: number; transactions: number; labelled: number; note: string; current: BacktestSide; proposed: BacktestSide;
+  newly_flagged: number; no_longer_flagged: number; matches_recorded: number | null;
+  changes: { transaction_id: string; holder_name: string; amount: string; currency: string; occurred_at: string; score_before: number; score_after: number; level_after: Level; now_flagged: boolean; known_outcome: "fraud" | "normal" | null }[];
+}

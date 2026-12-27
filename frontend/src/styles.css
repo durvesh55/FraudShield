@@ -253,3 +253,7 @@
 @keyframes settle { from { transform: perspective(75rem) rotateY(-16deg) translateX(2.5rem); } to { transform: perspective(75rem); } }
 @keyframes trace { from { transform: scaleX(0); } }
 @keyframes lift { to { box-shadow: 0 6px 20px -12px rgb(15 23 42 / 0.3); } }
+
+/* Money moving along the links of a fraud network. */
+@keyframes edge-flow { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: no-preference) { .edge-flow { animation: edge-flow 1.4s linear infinite; } }

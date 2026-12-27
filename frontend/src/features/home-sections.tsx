@@ -32,7 +32,7 @@ export function HeroStage() {
   );
 }
 
-const FACTS = [["10", "detection rules, each with thresholds you set"], ["7", "weighted factors behind every score"], ["8", "simulated scenarios to test against"], ["5", "roles, from viewer to administrator"]] as const;
+const FACTS = [["10", "detection rules, each with thresholds you set"], ["7", "weighted factors behind every score"], ["9", "simulated scenarios to test against"], ["5", "roles, from viewer to administrator"]] as const;
 export function Facts() {
   return (
     <dl className="grid gap-x-10 gap-y-8 text-white sm:grid-cols-2 lg:grid-cols-4">
