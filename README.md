@@ -40,7 +40,7 @@ docker compose run --rm admin python scripts/seed_demo.py
 
 Open https://localhost and accept the local certificate. Sign in as `admin@meridian.example` with the `FS_SEED_DEMO_PASSWORD` you chose. To use your own organization instead of the demo, see the [deployment guide](docs/deployment.md).
 
-> The container setup has been written and reviewed but not yet run, because Docker was not available on the development machine. The CI workflow starts the full stack and will be its first test.
+> The CI workflow builds the containers and starts the full stack on GitHub. It has not been deployed to a public server yet.
 
 ## Develop
 

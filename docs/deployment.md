@@ -2,7 +2,7 @@
 
 This sets up FraudShield on one Linux server with Docker Compose. For a development machine, follow the [README](../README.md).
 
-> The containers have not been run yet, because Docker was not available during development. The parts were checked separately: the web app and its security policy behind Caddy, the database setup script, and the database backup and restore commands. Rehearse the whole installation in staging first, and read the known limits in [security.md](security.md).
+> The CI workflow builds the containers and starts the full stack, but it has not been deployed to a public server yet. These parts were also checked separately: the web app and its security policy behind Caddy, the database setup script, and the database backup and restore commands. Rehearse the whole installation in staging first, and read the known limits in [security.md](security.md).
 
 ## What runs
 

@@ -185,7 +185,7 @@ Password reset, two-factor sign-in, organization registration and API keys were 
 | 27 | Template injection | Not applicable | No template engine; report text is escaped |
 | 28 | Dependencies | D-01 pending | `pip-audit`, `npm audit`; both also run in CI |
 | 29 | Mass assignment | Checked | Request models reject unknown fields (`backend/app/schemas/common.py:16`) |
-| 30 | Misconfiguration | Checked; containers unverified | Unsafe production settings are refused at start. Container settings were reviewed but never run |
+| 30 | Misconfiguration | Checked | Unsafe production settings are refused at start. Container settings were reviewed, and the stack starts with them in CI; nobody has tried to break out of a container |
 
 ## Known limits
 

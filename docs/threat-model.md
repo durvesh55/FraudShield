@@ -70,7 +70,7 @@ flowchart LR
 | One API process | Restarts automatically | Brief outage; simulator runs in progress stop |
 | **Gaining more rights** | | |
 | Changing one's own role in the token | Ignored; the database decides | None known |
-| Escaping the API process | Unprivileged user, read-only filesystem, no capabilities | Container setup has not been run yet |
+| Escaping the API process | Unprivileged user, read-only filesystem, no capabilities | The stack starts with these settings in CI; escape has not been attempted |
 
 ## Evading detection
 
