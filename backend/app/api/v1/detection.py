@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator
 from sqlalchemy import select
 
 from app.api.deps import DbSession, Paging, Principal, require
@@ -15,11 +15,12 @@ from app.detection.rules.catalog import SPECS
 from app.detection.scoring import DEFAULT_WEIGHTS, FACTOR_LABELS
 from app.ml import training
 from app.models import BankAccount, ModelPrediction, ModelVersion, RiskAssessment, Transaction
-from app.repositories import analytics
+from app.repositories import analytics, network
 from app.repositories import events as ev
 from app.repositories.listing import page_out, paginate
 from app.schemas.common import ApiInput, ApiModel, PageOut
 from app.schemas.events import AssessmentOut
+from app.services import backtest
 from app.services import detection_config as cfg
 from app.services.ranges import DateRange
 
@@ -61,16 +62,35 @@ class RulePatch(ApiInput):
     thresholds: dict[str, float] | None = None
 
 
+def check_weights(v: dict[str, int]) -> dict[str, int]:
+    if set(v) != set(DEFAULT_WEIGHTS):
+        raise ValueError("Provide a weight for every factor")
+    if sum(v.values()) != 100:
+        raise ValueError("Weights must add up to 100")
+    return v
+
+
 class WeightsIn(ApiInput):
     weights: dict[str, Annotated[int, Field(ge=0, le=100)]]
 
-    @model_validator(mode="after")
-    def _complete(self):
-        if set(self.weights) != set(DEFAULT_WEIGHTS):
-            raise ValueError("Provide a weight for every factor")
-        if sum(self.weights.values()) != 100:
-            raise ValueError("Weights must add up to 100")
-        return self
+    @field_validator("weights")
+    @classmethod
+    def _complete(cls, v):
+        return check_weights(v)
+
+
+class BacktestIn(ApiInput):
+    """A proposed change. Anything left out keeps its current value."""
+
+    days: int = Field(default=30, ge=1, le=90)
+    rules: dict[str, RulePatch] = Field(default_factory=dict, max_length=len(SPECS))
+    weights: dict[str, Annotated[int, Field(ge=0, le=100)]] | None = None
+    alert_threshold: int | None = Field(default=None, ge=1, le=100)
+
+    @field_validator("weights")
+    @classmethod
+    def _complete(cls, v):
+        return v if v is None else check_weights(v)
 
 
 class WeightOut(ApiModel):
@@ -111,6 +131,13 @@ async def put_weights(body: WeightsIn, db: DbSession, who: Manage):
     return _weights(await cfg.update_weights(db, who, body.weights))
 
 
+@rules.post("/backtest")
+async def backtest_change(body: BacktestIn, db: DbSession, who: Manage) -> dict[str, Any]:
+    """Replay recent events with a proposed change and compare it with today's settings. Saves nothing."""
+    return await backtest.run(db, who, days=body.days, weights=body.weights, threshold=body.alert_threshold,
+                              changes={k: v.model_dump() for k, v in body.rules.items()})
+
+
 @rules.patch("/{code}", response_model=RuleOut)
 async def patch_rule(code: str, body: RulePatch, db: DbSession, who: Manage):
     return _rule(await cfg.update_rule(db, who, code, enabled=body.enabled, thresholds=body.thresholds,
@@ -127,6 +154,12 @@ async def dashboard(db: DbSession, who: Annotated[Principal, Depends(require(P.D
 @fraud.get("/analytics")
 async def detection_analytics(db: DbSession, who: Read, period: DateRange) -> dict[str, Any]:
     return await analytics.detection(db, *period, who.organization.timezone)
+
+
+@fraud.get("/network")
+async def fraud_network(db: DbSession, who: Read, period: DateRange) -> dict[str, Any]:
+    """Groups of customers linked by a shared device, address or newly added payee."""
+    return await network.groups(db, *period)
 
 
 @fraud.get("/assessments/{assessment_id}", response_model=AssessmentOut)

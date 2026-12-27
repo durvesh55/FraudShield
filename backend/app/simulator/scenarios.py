@@ -31,6 +31,7 @@ class SimEvent:
     label: Literal["fraud", "normal"] = "normal"
     creates: str | None = None  # name under which a new beneficiary can be referenced
     beneficiary: str | None = None  # reference to a beneficiary, or "known" for an existing one
+    customer: int = 0  # which of the scenario's accounts this happens on
 
 
 @dataclass(slots=True)
@@ -156,6 +157,24 @@ def _behaviour(b: Build) -> None:
               note="Vendor settlement")
 
 
+def _mule_ring(b: Build) -> None:
+    """One person drives several customers' accounts from one device, staying under every limit."""
+    payee = {"name": b.rng.choice(MULES), "bank_name": "Canara Bank", "ifsc": "CNRB0001122",
+             "account_number_last4": f"{b.rng.randint(0, 9999):04d}"}
+    for n in range(RING_SIZE):
+        first, at = len(b.events), n * 1500.0
+        b.auth(at, "login", "success", True)
+        b.auth(at + 30, "otp_verification", "success", True)
+        b.events.append(SimEvent(at + 90, "beneficiary", dict(payee), "fraud", creates=f"ring{n}"))
+        b.pay(at + 420, b.amount / RING_SIZE * b.rng.uniform(0.9, 1.04), to=f"ring{n}", fraud=True, intruder=True,
+              channel="upi", note="Service charges")
+        for e in b.events[first:]:
+            e.customer = n
+
+
+RING_SIZE = 4
+
+
 @dataclass(frozen=True, slots=True)
 class Scenario:
     code: str
@@ -167,6 +186,7 @@ class Scenario:
     uses_amount: bool
     is_attack: bool
     build: Callable[[Build], None]
+    accounts: int = 1  # synthetic customers involved, starting with the chosen one
 
 
 SCENARIOS: tuple[Scenario, ...] = (
@@ -193,6 +213,10 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario("unusual_behaviour", "Unusual behavioural activity",
              "Four payees are added in minutes, then all are paid far above the usual rate.",
              "FS-007 and FS-008 fire.", 4, 600_000, True, True, _behaviour),
+    Scenario("mule_ring", "Mule ring",
+             "One device signs in to four customers' accounts and sends a modest amount from each to the same payee.",
+             "No alert: every transfer stays below the limits. Fraud Network links the four customers.",
+             13, 180_000, True, True, _mule_ring, RING_SIZE),
 )
 BY_CODE = {s.code: s for s in SCENARIOS}
 

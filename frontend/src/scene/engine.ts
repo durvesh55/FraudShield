@@ -180,7 +180,7 @@ export class SkylineScene {
     const x = this.data.cols / 2 + (this.data.rowLabels.length ? 1.6 : 0.4);
     const z = (this.data.rows * DEPTH) / 2 + (this.data.colLabels.length ? 1.2 : 0.4);
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const target = new THREE.Vector3(0, TALLEST * 0.22, 0);
+    const target = new THREE.Vector3(0, TALLEST * (this.data.rows > 1 ? 0.22 : 0.42), 0);
     const back = new THREE.Vector3(0, 0.62, 1).normalize();
     this.camera.position.copy(target).add(back);
     this.camera.lookAt(target);

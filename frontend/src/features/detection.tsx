@@ -8,6 +8,7 @@ import type { ModelVersion, Prediction, Rule, Weight } from "@/lib/types";
 import { Tabs } from "@/ui/overlays";
 import { Badge, Button, Card, CardSkeleton, cx, EmptyState, Field, Input, Mono, PageHeader, Query, Score, Select, Switch, TextLink } from "@/ui/primitives";
 import { type Column, DataTable, FilterBar, useUrlState } from "@/ui/table";
+import { TryButton } from "./backtest";
 import { ConfusionLine, Metrics, Time } from "./shared";
 
 function RuleCard({ r, editable }: { r: Rule; editable: boolean }) {
@@ -16,6 +17,7 @@ function RuleCard({ r, editable }: { r: Rule; editable: boolean }) {
   const save = useAction((body: object) => api.patch<Rule>(`/detection-rules/${r.code}`, body), { success: `${r.code} updated` });
   const dirty = r.thresholds.some((t) => Number(values[t.key]) !== t.value || values[t.key] === "");
   const valid = r.thresholds.every((t) => values[t.key] !== "" && Number(values[t.key]) >= t.minimum && Number(values[t.key]) <= t.maximum);
+  const numbers = () => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)]));
   const custom = r.thresholds.some((t) => t.value !== t.default);
   return (
     <li className={cx("grid gap-4 px-5 py-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]", !r.enabled && "bg-bg/40")}>
@@ -24,11 +26,11 @@ function RuleCard({ r, editable }: { r: Rule; editable: boolean }) {
         <div className="min-w-0"><p className="font-medium"><Mono className="mr-2 text-muted">{r.code}</Mono>{r.name}</p><p className="mt-1 text-meta text-muted">{r.description}</p>
           <p className="mt-2 flex flex-wrap gap-1.5"><Badge>{r.factor_label}</Badge>{!r.enabled && <Badge tone="warning">Off</Badge>}{custom && <Badge tone="indigo">Customised</Badge>}</p></div>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); save.mutate({ thresholds: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)])) }); }}>
+      <form onSubmit={(e) => { e.preventDefault(); save.mutate({ thresholds: numbers() }); }}>
         <div className="grid gap-3 sm:grid-cols-3">{r.thresholds.map((t) => <Field key={t.key} label={`${t.label}${t.unit && t.unit !== "hour" ? ` (${t.unit === "currency" ? "₹" : t.unit})` : ""}`}>{(p) => <Input {...p} type="number" step="any" min={t.minimum} max={t.maximum} required disabled={!editable} value={values[t.key]} onChange={(e) => setValues({ ...values, [t.key]: e.target.value })} className="num" />}</Field>)}</div>
         <div className="mt-3 flex min-h-8 flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-meta text-muted"><input type="checkbox" className="size-4 accent-[var(--accent)]" disabled={!editable || save.isPending} checked={r.alert_always} onChange={(e) => save.mutate({ alert_always: e.target.checked })} />Always raise an alert, whatever the score</label>
-          {editable && <span className="flex gap-2">{custom && !dirty && <Button size="sm" variant="ghost" onClick={() => { const d = Object.fromEntries(r.thresholds.map((t) => [t.key, t.default])); setValues(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)]))); save.mutate({ thresholds: d }); }}><RotateCcw className="size-3.5" aria-hidden />Restore defaults</Button>}{dirty && <><Button size="sm" variant="ghost" onClick={() => setValues(initial())}>Discard</Button><Button size="sm" type="submit" variant="primary" disabled={!valid} loading={save.isPending}>Save</Button></>}</span>}
+          {editable && <span className="flex flex-wrap gap-2">{custom && !dirty && <Button size="sm" variant="ghost" onClick={() => { const d = Object.fromEntries(r.thresholds.map((t) => [t.key, t.default])); setValues(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)]))); save.mutate({ thresholds: d }); }}><RotateCcw className="size-3.5" aria-hidden />Restore defaults</Button>}{dirty && <><Button size="sm" variant="ghost" onClick={() => setValues(initial())}>Discard</Button><TryButton title={`Try a change to ${r.name}`} disabled={!valid} saving={save.isPending} proposal={() => ({ rules: { [r.code]: { thresholds: numbers() } } })} onSave={() => save.mutate({ thresholds: numbers() })} /><Button size="sm" type="submit" variant="primary" disabled={!valid} loading={save.isPending}>Save</Button></>}</span>}
         </div>
       </form>
     </li>
@@ -50,7 +52,7 @@ function WeightsForm({ w, editable }: { w: Weight[]; editable: boolean }) {
         <li key={x.factor} className="grid items-center gap-x-5 gap-y-1 sm:grid-cols-[12rem_1fr_5rem]"><label htmlFor={`w-${x.factor}`}>{x.label}</label><input id={`w-${x.factor}`} type="range" min={0} max={60} disabled={!editable} value={v[x.factor]} onChange={(e) => setV({ ...v, [x.factor]: Number(e.target.value) })} className="w-full accent-[var(--accent)]" /><span className="num text-right font-medium">{v[x.factor]}{v[x.factor] !== x.default && <span className="ml-1.5 text-caption font-normal text-muted">was {x.default}</span>}</span></li>))}</ul>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <p role="status" className={cx("num", total !== 100 && "text-critical-text")}>Total <span className="font-semibold">{total}</span> of 100{total !== 100 && `. ${total > 100 ? `Remove ${total - 100}` : `Add ${100 - total}`} to save.`}</p>
-        {editable && <span className="flex gap-2"><Button variant="ghost" onClick={() => setV(Object.fromEntries(w.map((x) => [x.factor, x.default])))}>Use defaults</Button><Button variant="primary" disabled={!dirty || total !== 100} loading={save.isPending} onClick={() => save.mutate(undefined)}>Save weights</Button></span>}
+        {editable && <span className="flex flex-wrap items-center gap-2"><Button variant="ghost" onClick={() => setV(Object.fromEntries(w.map((x) => [x.factor, x.default])))}>Use defaults</Button>{dirty && <TryButton title="Try these scoring weights" disabled={total !== 100} saving={save.isPending} proposal={() => ({ weights: v })} onSave={() => save.mutate(undefined)} />}<Button variant="primary" disabled={!dirty || total !== 100} loading={save.isPending} onClick={() => save.mutate(undefined)}>Save weights</Button></span>}
       </div>
     </Card>
   );

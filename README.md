@@ -22,7 +22,9 @@ It has not been independently tested or used in production. Read [the security r
 - **Evidence:** private storage, with a SHA-256 check before every download.
 - **Audit log:** append-only and hash-chained, with a check that finds altered entries.
 - **Reports:** PDF and CSV exports.
-- **Simulator:** fraud scenarios to demonstrate and test with.
+- **Fraud Network:** links customers who share a device, an IP address or a newly added payee. It shows mule rings whose transfers each look normal.
+- **Try on past events:** replays recent events with a changed rule or weight and compares alerts, missed fraud and false alarms before you save.
+- **Simulator:** fraud scenarios to demonstrate and test with. The mule ring scenario raises no alert on purpose; open Fraud Network to see it.
 - **Models:** optional anomaly detection beside the rules, never mixed into the score. See [ml/README.md](ml/README.md).
 - **Accounts:** two-factor sign-in with recovery codes, which an organization can require, password reset by email, organization registration, and invitations for new users.
 - **API keys:** for systems that send events. They can do nothing else.

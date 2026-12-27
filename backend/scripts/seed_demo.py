@@ -126,7 +126,7 @@ async def seed_org(db: AsyncSession, spec: dict, password: str, admin_email: str
             start = midnight - timedelta(days=back)
             stream += [(start + timedelta(seconds=e.offset), player, e)
                        for e in background_day(account.account_ref, back)]
-    attacks = [s for s in SCENARIOS if s.is_attack]
+    attacks = [s for s in SCENARIOS if s.is_attack and s.accounts == 1]
     rng = random.Random(f"attacks:{spec['slug']}")
     for n, back in enumerate(range(days - 5, 0, -1 if not quick else -2)):
         s, account = attacks[n % len(attacks)], rng.choice(accounts)
@@ -137,6 +137,13 @@ async def seed_org(db: AsyncSession, spec: dict, password: str, admin_email: str
         amount = s.default_amount * rng.uniform(0.6, 1.2) if s.uses_amount else None
         stream += [(start + timedelta(seconds=e.offset), player, e)
                    for e in generate(s.code, account.account_ref, 1000 + n, amount, salt)]
+    ring = BY_CODE["mule_ring"]
+    victims = random.Random(f"ring:{spec['slug']}").sample(accounts, ring.accounts)
+    player = Player(db, ingestor, victims[0], f"hist-ring-{victims[0].account_ref}",
+                    Provenance(True, None, ring.code), victims[1:])
+    start = midnight - timedelta(days=3) + timedelta(hours=ring.start_hour, minutes=10)
+    stream += [(start + timedelta(seconds=e.offset), player, e)
+               for e in generate(ring.code, victims[0].account_ref, 7, None, f"{spec['slug']}-ring")]
     stream = sorted((x for x in stream if x[0] < now), key=lambda x: x[0])
     for i, (at, player, e) in enumerate(stream, 1):
         await player.play(e, at)

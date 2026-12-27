@@ -74,6 +74,7 @@ const router = createBrowserRouter([{
         { path: "/transactions/:id", element: page(() => txns().then((m) => ({ default: m.TransactionPage })), "transactions:read") },
         { path: "/authentication", element: page(() => import("@/features/authentication"), "auth_events:read") },
         { path: "/detection", element: page(() => import("@/features/detection"), "detection:read") },
+        { path: "/network", element: page(() => import("@/features/network"), "detection:read") },
         { path: "/alerts", element: page(() => alerts().then((m) => ({ default: m.Alerts })), "alerts:read") },
         { path: "/alerts/:id", element: page(() => alerts().then((m) => ({ default: m.AlertPage })), "alerts:read") },
         { path: "/incidents", element: page(() => incidents().then((m) => ({ default: m.Incidents })), "incidents:read") },

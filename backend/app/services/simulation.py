@@ -42,6 +42,9 @@ async def start(db: AsyncSession, who: Principal, *, scenario: str, account_id: 
         raise NotFound("Account not found")
     if not account.is_simulated:
         raise AppError("Simulations can only use synthetic accounts", code="not_synthetic", status_code=422)
+    needed = BY_CODE[scenario].accounts
+    if needed > 1 and not await runner.companions(db, scenario, account, seed):
+        raise AppError(f"This scenario needs {needed} synthetic accounts", code="too_few_accounts", status_code=422)
     run = SimulationRun(
         id=uuid.uuid4(), organization_id=who.org_id, scenario=scenario, seed=seed, status="running",
         params={"account_id": str(account.id), "account_ref": account.account_ref, "amount": amount,

@@ -149,6 +149,7 @@ X = str(uuid.UUID(int=1))
 GUARDED = [
     ("GET", "/fraud/dashboard", "dashboard:read"), ("GET", "/transactions", "transactions:read"),
     ("GET", "/auth-events", "auth_events:read"), ("GET", "/fraud/models", "detection:read"),
+    ("GET", "/fraud/network", "detection:read"), ("POST", "/detection-rules/backtest", "rules:manage"),
     ("GET", "/detection-rules", "detection:read"), ("GET", "/alerts", "alerts:read"),
     ("GET", "/incidents", "incidents:read"), ("GET", "/evidence", "evidence:read"),
     ("GET", "/reports/history", "reports:export"), ("GET", "/reports/transactions.csv", "reports:export"),
