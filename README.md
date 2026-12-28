@@ -14,7 +14,7 @@ FraudShield is a fraud detection and investigation platform for a bank's securit
 
 *Each tower is one hour of the week. Here the critical transactions stand alone at 2 am. All data shown is simulated.*
 
-> The demo runs on free hosting, so the first visit after a quiet period can take a minute or more to load. Anyone can see the home page. To look inside, ask the repository owner for a sign-in.
+> The demo runs on free hosting, so the first visit after a quiet period can take a minute or more to load. Choose **Explore the demo** to look inside without an account. The demo is view-only.
 
 ## What makes it different
 
@@ -108,11 +108,11 @@ API documentation is at http://127.0.0.1:8020/api/v1/docs in development.
 
 | Suite | Tests | Covers |
 |---|---|---|
-| Backend | 283 | Scoring, API, tenant isolation, access control and past security findings, on a real PostgreSQL |
-| Browser | 23 | Whole journeys, every page, phone width, and accessibility in light and dark |
+| Backend | 292 | Scoring, API, tenant isolation, access control and past security findings, on a real PostgreSQL |
+| Browser | 25 | Whole journeys, every page, phone width, and accessibility in light and dark |
 | Web app units | 11 | Formatting and chart calculations |
 
-All passed on 2026-12-27. Every push runs them on GitHub, with a secret scan, a dependency check and a start of the full container stack.
+All passed on 2026-12-28. Every push runs them on GitHub, with a secret scan, a dependency check and a start of the full container stack.
 
 The tests erase the test database, whose name must end in `_test`. Do not run the backend and browser tests at the same time, because they share it.
 

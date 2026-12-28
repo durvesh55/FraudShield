@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Cookie, Header, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
-from app.api.deps import Client, CurrentUser, DbSession, SessionUser, get_session_principal
+from app.api.deps import Client, CurrentUser, DbSession, OwnAccount, SessionUser, get_session_principal
 from app.core import rate_limit
 from app.core.config import get_settings
-from app.core.errors import Unauthorized
+from app.core.errors import Forbidden, Unauthorized
 from app.schemas.common import Message
 from app.schemas.identity import (
     AuthOptionsOut,
@@ -59,7 +59,7 @@ async def options():
     """What this installation offers before sign-in, so the page never shows a link that cannot work."""
     s = get_settings()
     return AuthOptionsOut(password_reset=s.mail_available, registration=s.registration_available,
-                          mail_to_folder=s.mail_available and not s.smtp_host)
+                          mail_to_folder=s.mail_available and not s.smtp_host, demo=bool(s.demo_visitor_email))
 
 
 @router.post("/login", response_model=TokenOut | MfaChallengeOut)
@@ -71,6 +71,14 @@ async def login(body: LoginIn, response: Response, db: DbSession, client: Client
 @router.post("/login/code", response_model=TokenOut)
 async def login_code(body: MfaLoginIn, response: Response, db: DbSession, client: Client):
     return _set_cookies(response, await svc.login_with_code(db, body.challenge, body.code, client))
+
+
+@router.post("/demo", response_model=TokenOut)
+async def demo(response: Response, db: DbSession, client: Client, csrf: CsrfHeader = None):
+    # Other websites cannot send this header, so they cannot swap someone's session for the demo one.
+    if csrf is None:
+        raise Forbidden("Missing CSRF header", code="csrf_failed")
+    return _set_cookies(response, await svc.demo_login(db, client))
 
 
 async def _limit_links(client: Client) -> None:
@@ -120,25 +128,25 @@ async def accept_invitation(body: NewPasswordIn, response: Response, db: DbSessi
     return _set_cookies(response, await invitations.accept(db, body.token, body.password, client))
 
 
-@router.post("/mfa/setup", response_model=MfaSetupOut)
+@router.post("/mfa/setup", response_model=MfaSetupOut, dependencies=[OwnAccount])
 async def mfa_setup(body: PasswordIn, db: DbSession, who: SessionUser):
     return await svc.mfa_setup(db, who, body.password)
 
 
-@router.post("/mfa/enable", response_model=RecoveryCodesOut)
+@router.post("/mfa/enable", response_model=RecoveryCodesOut, dependencies=[OwnAccount])
 async def mfa_enable(body: MfaCodeIn, db: DbSession, who: SessionUser, later: BackgroundTasks):
     codes = await svc.mfa_enable(db, who, body.code)
     later.add_task(recovery.notify, who.user.email, "Two-factor sign-in was turned on")
     return RecoveryCodesOut(recovery_codes=codes)
 
 
-@router.post("/mfa/disable", status_code=204)
+@router.post("/mfa/disable", status_code=204, dependencies=[OwnAccount])
 async def mfa_disable(body: MfaChangeIn, db: DbSession, who: CurrentUser, later: BackgroundTasks):
     await svc.mfa_disable(db, who, body.password, body.code)
     later.add_task(recovery.notify, who.user.email, "Two-factor sign-in was turned off")
 
 
-@router.post("/mfa/recovery-codes", response_model=RecoveryCodesOut)
+@router.post("/mfa/recovery-codes", response_model=RecoveryCodesOut, dependencies=[OwnAccount])
 async def mfa_recovery_codes(body: MfaChangeIn, db: DbSession, who: CurrentUser):
     return RecoveryCodesOut(recovery_codes=await svc.new_recovery_codes(db, who, body.password, body.code))
 
@@ -175,7 +183,7 @@ async def me(db: DbSession, who: SessionUser):
     return await svc.me(db, who)
 
 
-@router.patch("/me", response_model=MeOut)
+@router.patch("/me", response_model=MeOut, dependencies=[OwnAccount])
 async def update_profile(body: ProfileIn, db: DbSession, who: CurrentUser):
     who.user.full_name = body.full_name
     await audit.by(db, who, "user.profile_updated", "user", who.user_id)
@@ -183,16 +191,16 @@ async def update_profile(body: ProfileIn, db: DbSession, who: CurrentUser):
     return await svc.me(db, who)
 
 
-@router.post("/change-password", response_model=TokenOut)
+@router.post("/change-password", response_model=TokenOut, dependencies=[OwnAccount])
 async def change_password(body: ChangePasswordIn, response: Response, db: DbSession, who: CurrentUser):
     return _set_cookies(response, await svc.change_password(db, who, body.current_password, body.new_password))
 
 
-@router.get("/sessions", response_model=list[SessionOut])
+@router.get("/sessions", response_model=list[SessionOut], dependencies=[OwnAccount])
 async def sessions(db: DbSession, who: CurrentUser, token: RefreshCookie = None):
     return await svc.sessions(db, who, token)
 
 
-@router.delete("/sessions/{session_id}", status_code=204)
+@router.delete("/sessions/{session_id}", status_code=204, dependencies=[OwnAccount])
 async def revoke_session(session_id: uuid.UUID, db: DbSession, who: CurrentUser):
     await svc.revoke_session(db, who, session_id)

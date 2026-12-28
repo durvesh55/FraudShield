@@ -5,6 +5,7 @@ import { useLocation } from "react-router";
 import { z } from "zod";
 import { useAuth } from "@/app/auth";
 import { AccessLayout, type AuthOptions, errorText, PasswordInput, Problem } from "@/features/access-layout";
+import { DemoButton } from "@/features/demo-button";
 import { ApiError } from "@/lib/api";
 import { useGet } from "@/lib/hooks";
 import { Button, Field, Input, TextLink } from "@/ui/primitives";
@@ -28,10 +29,16 @@ export default function Login() {
       {reset && !error && <p role="status" className="mt-5 rounded-control border border-success/40 bg-success/10 px-4 py-3">Your password has changed. Sign in with the new one.</p>}
       {state.status === "out" && state.expired && !error && <p role="status" className="mt-5 rounded-control border border-warning/40 bg-warning/10 px-4 py-3">Your session ended. Sign in to continue.</p>}
       {error && <Problem>{error}</Problem>}
+      {options.data?.demo && (
+        <div className="mt-6 border-b border-line pb-6">
+          <DemoButton variant="primary" className="h-11 w-full" onError={setError} />
+          <p className="mt-3 text-muted">No account needed. You can open everything a viewer sees, but not change it. All data is simulated.</p>
+        </div>
+      )}
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         <Field label="Email" error={formState.errors.email?.message}>{(a) => <Input type="email" autoComplete="username" autoFocus {...a} {...register("email")} />}</Field>
         <Field label="Password" error={formState.errors.password?.message}>{(a) => <PasswordInput autoComplete="current-password" {...a} {...register("password")} />}</Field>
-        <Button type="submit" variant="primary" className="h-11 w-full" loading={formState.isSubmitting}>Sign in</Button>
+        <Button type="submit" variant={options.data?.demo ? "secondary" : "primary"} className="h-11 w-full" loading={formState.isSubmitting}>Sign in</Button>
       </form>
       {options.data && (
         <div className="mt-6 space-y-3">

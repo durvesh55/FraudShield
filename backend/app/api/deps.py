@@ -51,6 +51,10 @@ class Principal:
     def org_id(self) -> uuid.UUID:
         return self.organization.id
 
+    @property
+    def is_demo_visitor(self) -> bool:
+        return self.user.email == get_settings().demo_visitor_email
+
     def can(self, permission: P) -> bool:
         return permission.value in self.permissions
 
@@ -94,11 +98,14 @@ async def get_session_principal(
     if claims["iat"] < int(membership.user.password_changed_at.timestamp()):
         raise Unauthorized("Session expired after a password change", code="invalid_token")
 
-    await rate_limit.hit("api", str(user_id), get_settings().api_rate_per_minute)
     role = membership.role.code
-    return Principal(user=membership.user, organization=membership.organization, role=role,
-                     membership=membership, jti=claims["jti"], token_exp=claims["exp"], client=client,
-                     permissions=permissions_for(role))
+    who = Principal(user=membership.user, organization=membership.organization, role=role,
+                    membership=membership, jti=claims["jti"], token_exp=claims["exp"], client=client,
+                    permissions=permissions_for(role))
+    # Demo visitors share one account, so one busy visitor must not use up everyone's allowance.
+    key = f"{user_id}:{client.ip}" if who.is_demo_visitor else str(user_id)
+    await rate_limit.hit("api", key, get_settings().api_rate_per_minute)
+    return who
 
 
 SessionUser = Annotated[Principal, Depends(get_session_principal)]
@@ -112,6 +119,16 @@ async def get_principal(principal: SessionUser) -> Principal:
 
 
 CurrentUser = Annotated[Principal, Depends(get_principal)]
+
+
+async def get_own_account(principal: SessionUser) -> Principal:
+    """For routes that change or reveal the account itself. A shared demo sign-in belongs to nobody."""
+    if principal.is_demo_visitor:
+        raise Forbidden("The shared demo account cannot be changed", code="demo_account")
+    return principal
+
+
+OwnAccount = Depends(get_own_account)
 
 
 def require(*needed: P) -> Callable[..., Awaitable[Principal]]:

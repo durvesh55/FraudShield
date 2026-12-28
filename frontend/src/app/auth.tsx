@@ -6,7 +6,7 @@ import type { Me, TokenResponse } from "@/lib/types";
 
 type State = { status: "loading" } | { status: "error"; error: unknown } | { status: "out"; expired: boolean } | { status: "in"; me: Me };
 interface Auth {
-  state: State; me: Me; can: (p: string) => boolean; /** Resolves to a challenge when a two-factor code is still needed. */ login: (email: string, password: string) => Promise<string | null>; loginWithCode: (challenge: string, code: string) => Promise<void>; logout: () => Promise<void>;
+  state: State; me: Me; can: (p: string) => boolean; /** Resolves to a challenge when a two-factor code is still needed. */ login: (email: string, password: string) => Promise<string | null>; loginWithCode: (challenge: string, code: string) => Promise<void>; logout: () => Promise<void>; /** Looks around the shared demo, where the installation offers one. */ enterDemo: () => Promise<void>;
   switchOrg: (id: string) => Promise<void>; adopt: (t: TokenResponse) => void; setMe: (m: Me) => void; retry: () => void;
 }
 const Ctx = createContext<Auth | null>(null);
@@ -58,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null;
       },
       loginWithCode: async (challenge, code) => { const t = await api.post<TokenResponse>("/auth/login/code", { challenge, code }); client.clear(); adopt(t); },
+      enterDemo: async () => { const t = await api.post<TokenResponse>("/auth/demo"); client.clear(); adopt(t); channel.current?.postMessage("in"); },
       logout: async () => { await api.post("/auth/logout"); signedOut(false); channel.current?.postMessage("out"); },
       switchOrg: async (id) => {
         const t = await api.post<TokenResponse>("/auth/switch-org", { organization_id: id });

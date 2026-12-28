@@ -53,6 +53,7 @@ def main() -> None:
         "FS_JWT_SECRET": "e2e-secret-e2e-secret-e2e-secret-0123", "FS_COOKIE_SECURE": "false",
         "FS_LOGIN_RATE_PER_MINUTE": "1000", "FS_SEED_DEMO_PASSWORD": PASSWORD,
         "FS_DATA_DIR": str(data), "FS_PUBLIC_URL": "http://127.0.0.1:4174",
+        "FS_DEMO_VISITOR_EMAIL": "viewer@meridian.example",
     })
     sys.path.insert(0, str(ROOT))
     os.chdir(ROOT)

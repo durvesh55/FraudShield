@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api";
 import { Input } from "@/ui/primitives";
 import { Streams } from "@/ui/Streams";
 
-export interface AuthOptions { password_reset: boolean; registration: boolean; mail_to_folder: boolean }
+export interface AuthOptions { password_reset: boolean; registration: boolean; mail_to_folder: boolean; demo: boolean }
 
 export function errorText(e: unknown): string {
   if (!(e instanceof ApiError)) return "Something went wrong. Try again.";

@@ -81,6 +81,7 @@ class AuthOptionsOut(ApiModel):
     password_reset: bool
     registration: bool
     mail_to_folder: bool  # development only: messages are saved on the server, not sent
+    demo: bool  # visitors may look around without a password
 
 
 class AccountsImportIn(ApiInput):
@@ -175,6 +176,7 @@ class MeOut(ApiModel):
     memberships: list[MembershipOut]
     mfa_enabled: bool = False
     recovery_codes_left: int = 0
+    is_demo_visitor: bool = False  # a shared sign-in, so the account itself cannot be changed
 
 
 class TokenOut(ApiModel):

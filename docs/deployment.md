@@ -33,7 +33,8 @@ This gives a permanent link that works with your computer off, on free plans. Re
 3. **Render:** choose New, then Blueprint, and pick this repository. It reads `render.yaml` and asks for `FS_DATABASE_URL` and `FS_ENCRYPTION_KEY`. Both are in `.devtools\hosted\render.env`.
 4. Open the address Render shows. Sign in as `admin@meridian.example` with the password from `hosted.py password`.
 
-- **Visitors:** `hosted.py add-user person@example.com "Their Name" viewer`. Keep the admin password to yourself.
+- **Visitors:** anyone can choose Explore the demo, without a password. It opens `viewer@meridian.example`, set by `FS_DEMO_VISITOR_EMAIL` in `deploy/render/Dockerfile`. That account can look but not change anything, and its own settings and sessions are closed. The setting works only for a viewer of demo organizations, and production mode refuses it. To close the open demo, set `FS_DEMO_VISITOR_EMAIL` to an empty value in Render.
+- **A sign-in that can do more:** `hosted.py add-user person@example.com "Their Name" soc_analyst`. Keep the admin password to yourself.
 - **Fresh dates before a pitch:** `hosted.py load --replace`. This erases visitors and their work. The Render settings stay valid.
 - **After pushing new code:** choose Manual Deploy in Render. If the change includes a database migration, run `load --replace` as well.
 - **Files:** Render wipes its disk at every restart, so evidence and models are also kept in the database (`FS_FILE_STORE=database`). Each copy is signed with `FS_ENCRYPTION_KEY` and checked before use.

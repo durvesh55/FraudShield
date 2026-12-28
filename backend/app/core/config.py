@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     ingest_rate_per_minute: int = 6000
 
     seed_demo_password: str | None = None
+    # A viewer of a demo organization that anyone may sign in as without a password. Never in production.
+    demo_visitor_email: str | None = None
     log_level: str = "INFO"
 
     @property
@@ -102,6 +104,8 @@ class Settings(BaseSettings):
                 raise ValueError("FS_PUBLIC_URL must be the https address people use")
             if self.is_production and self.redis_url.startswith("memory://"):
                 raise ValueError("In-memory Redis is not allowed in production")
+            if self.is_production and self.demo_visitor_email:
+                raise ValueError("FS_DEMO_VISITOR_EMAIL opens an account to everyone, so it is not allowed in production")
             if not self.cookie_secure:
                 raise ValueError("FS_COOKIE_SECURE must be true in production")
         if "*" in self.cors_origins:

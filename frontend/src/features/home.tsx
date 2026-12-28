@@ -5,6 +5,7 @@ import { useAuth } from "@/app/auth";
 import { useTheme } from "@/app/theme";
 import { AccessTable, Facts, Faq, Features, h2, HeroStage, lead, Pipeline, wrap } from "@/features/home-sections";
 import type { AuthOptions } from "@/features/access-layout";
+import { DemoButton } from "@/features/demo-button";
 import { TAKEOVER, total } from "@/features/takeover";
 import { Streams } from "@/ui/Streams";
 import { Logo } from "@/layout/AppShell";
@@ -92,8 +93,9 @@ const TRUST = [
 
 function Entry({ large, light }: { large?: boolean; light?: boolean }) {
   const { state } = useAuth();
+  const demo = useGet<AuthOptions>("/auth/options").data?.demo;
   const inside = state.status === "in";
-  return <Button asChild variant={light ? "onBand" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
+  return <Button asChild variant={light ? "onBand" : demo && !inside ? "secondary" : "primary"} className={cx(large && "h-12 px-6 text-section")}><Link to={inside ? "/dashboard" : "/login"}>{inside ? "Open Command Center" : "Sign in"}</Link></Button>;
 }
 
 /** Shown only where the installation accepts new organizations. */
@@ -101,6 +103,15 @@ function Register() {
   const { state } = useAuth();
   const options = useGet<AuthOptions>("/auth/options");
   return state.status !== "in" && options.data?.registration ? <Button asChild variant="onBand" className="h-12 px-6 text-section"><Link to="/register">Register your organization</Link></Button> : null;
+}
+
+/** Shown only where the installation has an open demo. */
+function Demo() {
+  const { state } = useAuth();
+  const options = useGet<AuthOptions>("/auth/options");
+  const [error, setError] = useState<string | null>(null);
+  if (state.status === "in" || !options.data?.demo) return null;
+  return <><DemoButton variant="primary" className="h-12 px-6 text-section" onError={setError} />{error && <p role="alert" className="order-last basis-full">{error}</p>}</>;
 }
 
 const SECTIONS = [["#how", "How it works"], ["#takeover", "See an attack"], ["#features", "Features"], ["#security", "Security"], ["#questions", "Questions"]] as const;
@@ -129,6 +140,7 @@ export default function Home() {
             <h1 className="rise mx-auto max-w-[16ch] font-display text-[clamp(2.625rem,6vw,4.75rem)] leading-[1.02] font-bold tracking-[-0.035em]">Fraud starts with one odd login</h1>
             <p className="rise mx-auto mt-6 max-w-[56ch] text-[1.1875rem] leading-relaxed text-mint-muted [animation-delay:80ms]">FraudShield watches sign-ins and transactions together, scores each one out of 100, and shows your analysts exactly why.</p>
             <div className="rise mt-8 flex flex-wrap justify-center gap-3 [animation-delay:140ms]">
+              <Demo />
               <Entry large />
               <Register />
               <Button asChild variant="ghost" className="h-12 px-6 text-section"><a href="#takeover">See a detected attack</a></Button>

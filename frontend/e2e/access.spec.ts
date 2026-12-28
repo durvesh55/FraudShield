@@ -236,3 +236,30 @@ test("an API key sends events until it is revoked", async ({ page }) => {
   await expect(page.getByText("No keys yet.")).toBeVisible();
   expect((await send()).status()).toBe(401);
 });
+
+test("a visitor explores the demo without an account and cannot change it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Explore the demo" })).toBeVisible();
+  await accessible(page, "home with demo");
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Explore the demo" })).toBeVisible();
+  await accessible(page, "sign-in with demo");
+  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+  for (const [path, name] of [["/network", "Fraud Network"], ["/alerts", "Alerts"], ["/transactions", "Transactions"]] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await page.goto("/settings");
+  await expect(page.getByText("A shared demo account")).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Active sessions")).toHaveCount(0);
+  await accessible(page, "settings for a demo visitor");
+});
+
+test("the home page opens the demo in one click", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+});

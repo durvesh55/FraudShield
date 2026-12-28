@@ -86,7 +86,8 @@ def me_out(current: UserRole, memberships: list[UserRole]) -> MeOut:
         memberships=[MembershipOut(organization_id=m.organization_id, organization_name=m.organization.name,
                                    role=m.role.code, role_name=m.role.name)
                      for m in sorted(memberships, key=lambda m: m.organization.name)],
-        mfa_enabled=u.mfa_enabled_at is not None, recovery_codes_left=len(u.mfa_recovery_hashes))
+        mfa_enabled=u.mfa_enabled_at is not None, recovery_codes_left=len(u.mfa_recovery_hashes),
+        is_demo_visitor=u.email == get_settings().demo_visitor_email)
 
 
 async def me(db: AsyncSession, who: Principal) -> MeOut:
@@ -164,6 +165,27 @@ async def finish_login(db: AsyncSession, user: User, client: ClientInfo, **detai
                        actor_email=user.email, client=client, details=details)
     await db.commit()
     return issued
+
+
+async def demo_login(db: AsyncSession, client: ClientInfo) -> IssuedSession:
+    """Signs a visitor in to the shared demo account without a password.
+
+    A wrong setting must not open a real account, so it has to be a viewer of demo organizations and nothing else.
+    """
+    s = get_settings()
+    if not s.demo_visitor_email:
+        raise AppError("There is no open demo here", code="not_found", status_code=404)
+    await rate_limit.hit("login", client.ip or "unknown", s.login_rate_per_minute)
+    user = await db.scalar(select(User).where(User.email == s.demo_visitor_email))
+    memberships: list[UserRole] = []
+    if user:
+        await bind_context(db, org_id=None, user_id=user.id)
+        memberships = await active_memberships(db, user.id)
+    if not user or not user.is_active or user.mfa_enabled_at or not memberships or any(
+            m.role.code != "viewer" or not m.organization.is_demo for m in memberships):
+        log.error("FS_DEMO_VISITOR_EMAIL is not an active viewer of a demo organization")
+        raise AppError("The demo is not available right now", code="demo_unavailable", status_code=503)
+    return await finish_login(db, user, client, demo_visitor=True)
 
 
 async def _second_factor(db: AsyncSession, user_id: uuid.UUID, code: str) -> tuple[User, str | None]:

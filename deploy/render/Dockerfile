@@ -37,7 +37,7 @@ COPY --from=web /src/dist /web
 # Simulated data only: demo mode is as strict as production, but keeps sign-in limits in memory instead of Redis.
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MALLOC_ARENA_MAX=2 \
   FS_ENV=demo FS_REDIS_URL=memory:// FS_ALLOW_REGISTRATION=false FS_DATA_DIR=/data FS_FILE_STORE=database \
-  FS_MAX_UPLOAD_MB=5 FS_DB_POOL_SIZE=5 PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
+  FS_MAX_UPLOAD_MB=5 FS_DB_POOL_SIZE=5 FS_DEMO_VISITOR_EMAIL=viewer@meridian.example PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
   FS_API_UPSTREAM=127.0.0.1:8000 FS_WEB_ROOT=/web XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp
 USER fraudshield
 EXPOSE 10000

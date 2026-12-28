@@ -15,6 +15,8 @@ export interface Membership { organization_id: string; organization_name: string
 export interface Me {
   id: string; email: string; full_name: string; last_login_at: string | null; role: RoleCode; role_name: string;
   permissions: string[]; organization: Organization; memberships: Membership[]; mfa_enabled: boolean; recovery_codes_left: number;
+  /** A shared sign-in, so the account itself cannot be changed. */
+  is_demo_visitor: boolean;
 }
 export interface TokenResponse { access_token: string; expires_in: number; user: Me }
 export interface Session {
