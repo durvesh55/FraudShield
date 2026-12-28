@@ -52,7 +52,7 @@ def validate_password_strength(password: str) -> None:
 
 
 def create_access_token(*, user_id: uuid.UUID, org_id: uuid.UUID, role: str,
-                        session_id: uuid.UUID) -> tuple[str, int]:
+                        session_id: uuid.UUID, demo: bool = False) -> tuple[str, int]:
     s = get_settings()
     now = datetime.now(UTC)
     ttl = s.access_token_ttl_minutes * 60
@@ -63,6 +63,8 @@ def create_access_token(*, user_id: uuid.UUID, org_id: uuid.UUID, role: str,
         "exp": int((now + timedelta(seconds=ttl)).timestamp()),
         "jti": uuid.uuid4().hex, "typ": "access",
     }
+    if demo:
+        claims["demo"] = True
     return jwt.encode(claims, s.jwt_secret, algorithm="HS256"), ttl
 
 
@@ -75,8 +77,13 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return claims
 
 
-def new_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
+DEMO_PREFIX = "demo."
+
+
+def new_refresh_token(demo: bool = False) -> str:
+    """The prefix marks a session opened without a password. It is part of what is hashed and looked up, so a
+    visitor who removes it only has an unknown token."""
+    return (DEMO_PREFIX if demo else "") + secrets.token_urlsafe(48)
 
 
 def new_csrf_token() -> str:

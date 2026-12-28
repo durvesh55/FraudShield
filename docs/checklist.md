@@ -27,7 +27,7 @@ Done on 2026-12-25 after phase 9: two-factor sign-in, password reset, organizati
 
 Done on 2026-12-27: Fraud Network (`/network`, `app/repositories/network.py`), rule backtesting (`app/services/backtest.py`, "Try on past events" on the Fraud Detection page) and a ninth scenario, `mule_ring`, which stays under every limit so that only the network shows it. Things shared by more than 25 customers are left out of the network and counted. A backtest reads at most 50,000 events, plus as many devices and payees, and two run at once across all organizations. On the demo data its replay gives the recorded score for 99.6% of events.
 
-Done on 2026-12-28: Explore the demo, a view-only sign-in without a password for visitors (`POST /auth/demo`, `FS_DEMO_VISITOR_EMAIL`, tests in `tests/security/test_demo_visitor.py`). Off unless configured; the Render image turns it on. The hosted demo shows it only after a push and a Manual Deploy in Render. No migration, so Neon needs no reload.
+Done on 2026-12-28: Explore the demo, a view-only sign-in without a password for visitors (`POST /auth/demo`, `FS_DEMO_VISITOR_EMAIL`, tests in `tests/security/test_demo_visitor.py`). Off unless configured; the Render image turns it on. A demo session is marked in its tokens and rechecked on every use, so closing the demo or changing the role ends it. The hosted demo shows it only after a push and a Manual Deploy in Render. No migration, so Neon needs no reload.
 
 Not built, and worth offering: recording which API key sent each event, limiting keys to network addresses, passkeys, malware scanning of evidence.
 
@@ -39,7 +39,7 @@ Local ports moved on 2026-12-27 to 5440 (PostgreSQL) and 8020 (API), because the
 
 | Check | Last result |
 |---|---|
-| Backend `pytest` | 292 passed, 2026-12-28 |
+| Backend `pytest` | 296 passed, 2026-12-28 |
 | Backend `ruff` | Clean, 2026-12-28 |
 | Frontend build and unit tests | Build passes, 11 passed, 2026-12-28 |
 | Browser tests | 25 passed, 2026-12-28. Earlier, the API key test was flaky (scanned a dialog while it faded in); fixed, then 6 of 6 repeats passed |

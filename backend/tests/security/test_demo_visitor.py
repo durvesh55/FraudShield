@@ -83,6 +83,47 @@ async def test_attempts_are_limited(http, demo, monkeypatch):
     assert 429 in codes
 
 
+async def test_letter_case_in_the_setting_does_not_unlock_the_account(http, demo, monkeypatch):
+    monkeypatch.setattr(get_settings(), "demo_visitor_email", " " + demo.email("viewer").upper())
+    api = await enter(http)
+    assert (await api("GET", "/auth/sessions")).status_code == 403
+
+
+async def refresh(http):
+    return await http.post("/api/v1/auth/refresh", headers={"X-CSRF-Token": http.cookies.get("fs_csrf")})
+
+
+async def test_a_refreshed_visitor_is_still_a_visitor(http, demo):
+    await enter(http)
+    r = await refresh(http)
+    assert r.status_code == 200, r.text
+    api = Api(http, r.json()["access_token"])
+    await api.ok("GET", "/alerts")
+    assert (await api("GET", "/auth/sessions")).status_code == 403
+
+
+async def close(demo, owner, monkeypatch):
+    monkeypatch.setattr(get_settings(), "demo_visitor_email", None)
+
+
+async def promote(demo, owner, monkeypatch):
+    async with owner() as db:
+        await db.execute(text("SELECT set_config('app.current_org_id', :o, true)"), {"o": str(demo.org_id)})
+        done = await db.execute(text("UPDATE user_roles SET role_id = (SELECT id FROM roles WHERE code = 'org_admin') "
+                                     "WHERE user_id = :u"), {"u": demo.users["viewer"]})
+        assert done.rowcount == 1
+        await db.commit()
+
+
+@pytest.mark.parametrize("change", [close, promote])
+async def test_open_sessions_end_when_the_account_is_no_longer_a_demo(http, demo, owner, monkeypatch, change):
+    api = await enter(http)
+    await api.ok("GET", "/alerts")
+    await change(demo, owner, monkeypatch)
+    assert (await api("GET", "/alerts")).status_code == 401
+    assert (await refresh(http)).status_code == 401
+
+
 def test_production_refuses_the_setting():
     with pytest.raises(ValidationError, match="FS_DEMO_VISITOR_EMAIL"):
         Settings(_env_file=None, env="production", jwt_secret="a" * 40, encryption_key="b" * 40, cookie_secure=True,

@@ -11,7 +11,7 @@ from datetime import timedelta
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ClientInfo, Principal
+from app.api.deps import ClientInfo, Principal, may_demo
 from app.core import mfa, one_time, rate_limit
 from app.core.config import get_settings
 from app.core.errors import AppError, Conflict, Forbidden, Unauthorized
@@ -19,6 +19,7 @@ from app.core.logging import get_logger
 from app.core.permissions import permissions_for
 from app.core.redis import get_redis
 from app.core.security import (
+    DEMO_PREFIX,
     create_access_token,
     hash_password,
     needs_rehash,
@@ -87,7 +88,7 @@ def me_out(current: UserRole, memberships: list[UserRole]) -> MeOut:
                                    role=m.role.code, role_name=m.role.name)
                      for m in sorted(memberships, key=lambda m: m.organization.name)],
         mfa_enabled=u.mfa_enabled_at is not None, recovery_codes_left=len(u.mfa_recovery_hashes),
-        is_demo_visitor=u.email == get_settings().demo_visitor_email)
+        is_demo_visitor=get_settings().is_demo_visitor(u.email))
 
 
 async def me(db: AsyncSession, who: Principal) -> MeOut:
@@ -95,8 +96,9 @@ async def me(db: AsyncSession, who: Principal) -> MeOut:
 
 
 async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
-                 family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None) -> IssuedSession:
-    refresh, csrf = new_refresh_token(), new_csrf_token()
+                 family_id: uuid.UUID | None = None, replaces: RefreshToken | None = None,
+                 demo: bool = False) -> IssuedSession:
+    refresh, csrf = new_refresh_token(demo), new_csrf_token()
     row = RefreshToken(
         id=uuid.uuid4(), user_id=membership.user_id, organization_id=membership.organization_id,
         token_hash=sha256_hex(refresh), csrf_hash=sha256_hex(csrf), family_id=family_id or uuid.uuid4(),
@@ -108,7 +110,7 @@ async def _issue(db: AsyncSession, membership: UserRole, client: ClientInfo, *,
     if replaces:
         replaces.revoked_at, replaces.replaced_by_id = utcnow(), row.id
     access, ttl = create_access_token(user_id=membership.user_id, org_id=membership.organization_id,
-                                      role=membership.role.code, session_id=row.family_id)
+                                      role=membership.role.code, session_id=row.family_id, demo=demo)
     body = TokenOut(access_token=access, expires_in=ttl,
                     user=me_out(membership, await active_memberships(db, membership.user_id)))
     return IssuedSession(body, refresh, csrf)
@@ -151,7 +153,8 @@ async def login(db: AsyncSession, email: str, password: str, client: ClientInfo)
     return await finish_login(db, user, client)
 
 
-async def finish_login(db: AsyncSession, user: User, client: ClientInfo, **details: object) -> IssuedSession:
+async def finish_login(db: AsyncSession, user: User, client: ClientInfo, *, demo: bool = False,
+                       **details: object) -> IssuedSession:
     """Issues the session once every step of sign-in has succeeded."""
     await bind_context(db, org_id=None, user_id=user.id)
     memberships = await active_memberships(db, user.id)
@@ -160,9 +163,9 @@ async def finish_login(db: AsyncSession, user: User, client: ClientInfo, **detai
     membership = memberships[0]
     await bind_context(db, org_id=membership.organization_id, user_id=user.id)
     user.last_login_at = membership.last_used_at = utcnow()
-    issued = await _issue(db, membership, client)
+    issued = await _issue(db, membership, client, demo=demo)
     await audit.record(db, org_id=membership.organization_id, action="auth.login", actor_id=user.id,
-                       actor_email=user.email, client=client, details=details)
+                       actor_email=user.email, client=client, details=details | ({"demo_visitor": True} if demo else {}))
     await db.commit()
     return issued
 
@@ -176,16 +179,15 @@ async def demo_login(db: AsyncSession, client: ClientInfo) -> IssuedSession:
     if not s.demo_visitor_email:
         raise AppError("There is no open demo here", code="not_found", status_code=404)
     await rate_limit.hit("login", client.ip or "unknown", s.login_rate_per_minute)
-    user = await db.scalar(select(User).where(User.email == s.demo_visitor_email))
+    user = await db.scalar(select(User).where(User.email == s.demo_visitor_email.strip()))
     memberships: list[UserRole] = []
     if user:
         await bind_context(db, org_id=None, user_id=user.id)
         memberships = await active_memberships(db, user.id)
-    if not user or not user.is_active or user.mfa_enabled_at or not memberships or any(
-            m.role.code != "viewer" or not m.organization.is_demo for m in memberships):
+    if not user or not memberships or not all(may_demo(m) for m in memberships):
         log.error("FS_DEMO_VISITOR_EMAIL is not an active viewer of a demo organization")
         raise AppError("The demo is not available right now", code="demo_unavailable", status_code=503)
-    return await finish_login(db, user, client, demo_visitor=True)
+    return await finish_login(db, user, client, demo=True)
 
 
 async def _second_factor(db: AsyncSession, user_id: uuid.UUID, code: str) -> tuple[User, str | None]:
@@ -339,8 +341,13 @@ async def rotate(db: AsyncSession, token: str | None, csrf: str | None, client: 
     if row.expires_at <= now:
         raise Unauthorized("Session expired", code="no_session")
 
-    org_id = switch_to or row.organization_id
-    membership = next((m for m in await active_memberships(db, row.user_id) if m.organization_id == org_id), None)
+    org_id, memberships = switch_to or row.organization_id, await active_memberships(db, row.user_id)
+    demo = token.startswith(DEMO_PREFIX)
+    if demo and not all(may_demo(m) for m in memberships):
+        await _revoke_family(db, row.family_id)
+        await db.commit()
+        raise Unauthorized("The demo is closed", code="no_session")
+    membership = next((m for m in memberships if m.organization_id == org_id), None)
     if membership is None or not membership.user.is_active:
         if switch_to:
             raise AppError("Organization not found", code="not_found", status_code=404)
@@ -350,7 +357,7 @@ async def rotate(db: AsyncSession, token: str | None, csrf: str | None, client: 
         membership.last_used_at = now
         await audit.record(db, org_id=org_id, action="auth.switch_organization", actor_id=row.user_id,
                            actor_email=membership.user.email, client=client)
-    issued = await _issue(db, membership, client, family_id=row.family_id, replaces=row)
+    issued = await _issue(db, membership, client, family_id=row.family_id, replaces=row, demo=demo)
     await db.commit()
     return issued
 

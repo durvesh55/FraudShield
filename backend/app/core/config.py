@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     def is_public(self) -> bool:
         return self.env in ("demo", "production")
 
+    def is_demo_visitor(self, email: str) -> bool:
+        """Ignores case, as the email column does. Otherwise a capital letter here would unlock the shared account."""
+        return bool(self.demo_visitor_email) and email.casefold() == self.demo_visitor_email.strip().casefold()
+
     @property
     def mail_available(self) -> bool:
         return bool(self.smtp_host) or not self.is_public  # elsewhere messages go to a local folder

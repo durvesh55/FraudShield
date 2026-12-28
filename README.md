@@ -108,7 +108,7 @@ API documentation is at http://127.0.0.1:8020/api/v1/docs in development.
 
 | Suite | Tests | Covers |
 |---|---|---|
-| Backend | 292 | Scoring, API, tenant isolation, access control and past security findings, on a real PostgreSQL |
+| Backend | 296 | Scoring, API, tenant isolation, access control and past security findings, on a real PostgreSQL |
 | Browser | 25 | Whole journeys, every page, phone width, and accessibility in light and dark |
 | Web app units | 11 | Formatting and chart calculations |
 

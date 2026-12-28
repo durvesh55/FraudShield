@@ -42,6 +42,7 @@ class Principal:
     token_exp: int
     client: ClientInfo
     permissions: set[str] = field(default_factory=set)
+    demo_session: bool = False
 
     @property
     def user_id(self) -> uuid.UUID:
@@ -53,10 +54,17 @@ class Principal:
 
     @property
     def is_demo_visitor(self) -> bool:
-        return self.user.email == get_settings().demo_visitor_email
+        return self.demo_session or get_settings().is_demo_visitor(self.user.email)
 
     def can(self, permission: P) -> bool:
         return permission.value in self.permissions
+
+
+def may_demo(m: UserRole) -> bool:
+    """Whether a visitor without a password may use this membership. Checked at sign-in and on every use after it,
+    so closing the demo or giving the account a bigger role ends the open sessions."""
+    return (get_settings().is_demo_visitor(m.user.email) and m.user.is_active and m.user.mfa_enabled_at is None
+            and m.is_active and m.role.code == "viewer" and m.organization.is_demo)
 
 
 def client_info(request: Request) -> ClientInfo:
@@ -98,10 +106,14 @@ async def get_session_principal(
     if claims["iat"] < int(membership.user.password_changed_at.timestamp()):
         raise Unauthorized("Session expired after a password change", code="invalid_token")
 
+    demo = bool(claims.get("demo"))
+    if demo and not may_demo(membership):
+        raise Unauthorized("The demo is closed", code="invalid_token")
+
     role = membership.role.code
     who = Principal(user=membership.user, organization=membership.organization, role=role,
                     membership=membership, jti=claims["jti"], token_exp=claims["exp"], client=client,
-                    permissions=permissions_for(role))
+                    permissions=permissions_for(role), demo_session=demo)
     # Demo visitors share one account, so one busy visitor must not use up everyone's allowance.
     key = f"{user_id}:{client.ip}" if who.is_demo_visitor else str(user_id)
     await rate_limit.hit("api", key, get_settings().api_rate_per_minute)
